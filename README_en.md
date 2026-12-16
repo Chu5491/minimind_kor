@@ -12,7 +12,7 @@ This is a fork of [jingyaogong/minimind](https://github.com/jingyaogong/minimind
 
 > 🚧 **Migration in progress. Phase 3 is done (see the [roadmap](#-migration-roadmap)).**
 > So far paths, AMP, MPS, weight-loading guards, the core trainer structure and the model code's comments and readability have changed; per-step training losses and model outputs are still identical to upstream `7ba28a9`, as the smoke tests check.
-> Comments, logs, help, error messages and eval/demo prompts in the code are now Korean. The strings the model reads during training are still Chinese: 5 SFT system prompts, the reward-model prompt and the agent-RL tool data. They change together with the Chinese tokenizer in Phases 4–5.
+> Comments, logs, help, error messages and eval/demo prompts in the code are now Korean. The strings the model reads during training are still Chinese: 5 SFT system prompts, the reward-model prompt and the agent-RL tool data. They change in Phases 4–5. The tokenizer itself is already the Korean/English one.
 
 ---
 
@@ -66,20 +66,20 @@ minimind_kor/
 ├── model/
 │   ├── model_minimind.py   # Config · RMSNorm · RoPE · Attention · FFN · MoE · CausalLM · generate
 │   ├── model_lora.py       # [advanced] LoRA
-│   └── tokenizer*.json     # original Chinese BPE → Korean/English tokenizer (Phase 4)
+│   ├── tokenizer*.json     # Korean/English byte-level BPE (vocab 6400, trained by data_pipeline/train_tokenizer.py)
+│   └── tokenizer_zh_original/  # the original Chinese-centric tokenizer (for comparison)
 ├── dataset/
 │   └── lm_dataset.py       # jsonl → (input_ids, labels)  → DPO/RL datasets move to rl_dataset.py (Phase 5)
 ├── trainer/
 │   ├── train_pretrain.py   # [core] pretraining
 │   ├── train_full_sft.py   # [core] supervised fine-tuning
 │   ├── trainer_utils.py    # [infra] DDP · AMP · seed · checkpoints
-│   ├── train_tokenizer.py  # → moves to data_pipeline/ (Phase 4)
 │   └── train_lora / dpo / distillation / ppo / grpo / agent.py, rollout_engine.py
 │                           # [advanced] → move to trainer/advanced/ (Phase 5)
 ├── eval_llm.py             # interactive inference
 ├── scripts/                # model conversion (Qwen3/HF formats) · OpenAI-compatible server · web demo
 ├── tests/                  # CPU fp32 smoke tests + tiny fixtures
-├── data_pipeline/          # builds the Korean/English training data: build_pretrain.py · build_sft.py · clean.py (tokenizer training moves here in Phase 4)
+├── data_pipeline/          # Korean/English training data and tokenizer: build_pretrain.py · build_sft.py · clean.py · train_tokenizer.py · manifest.json
 └── docs/                   # (Phase 6) study roadmap · shape map · checkpoint compatibility table
 ```
 
@@ -145,6 +145,23 @@ The scripts use plain Hugging Face `datasets` with every source pinned to a revi
 
 Cleaning: NFC normalization (recombines decomposed Hangul) → control-character and whitespace cleanup → drop short documents and Korean documents with a low Hangul ratio → split at paragraph boundaries into chunks of at most 512 characters → exact-duplicate removal.
 
+The tokenizer is trained on that pretraining corpus. The same corpus gives the same files.
+
+```bash
+.venv/bin/python data_pipeline/train_tokenizer.py  # → model/tokenizer.json · model/tokenizer_config.json
+```
+
+- vocab 6400, the list, order and ids of the 36 special tokens (pad 0 · bos 1 · eos 2) and the chat template are the same as the original. Only the BPE vocab and merges change.
+- Compression is chars/token: higher means each token holds more characters, and below 1 means one character is split into several (byte) tokens. Measured on the samples in `tests/smoke_tokenizer.py`:
+
+| Text | Korean/English tokenizer | Original Chinese tokenizer (`model/tokenizer_zh_original/`) |
+|---|---|---|
+| Korean | 1.68 | 0.48 |
+| English | 3.17 | 3.19 |
+| Mixed | 1.90 | 1.47 |
+
+- A new tokenizer changes which token each embedding row stands for, so weights trained with a different tokenizer are refused (checked through the tokenizer hash in the sidecar).
+
 ## 🧭 Migration roadmap
 
 | Phase | Work | Status |
@@ -178,7 +195,7 @@ A detailed roadmap goes into `docs/` in Phase 6. With the current file locations
 
 | Step | Topic | Where to read |
 |---|---|---|
-| 1 | Tokenizer: BPE, special tokens, chat template | `trainer/train_tokenizer.py`, `model/tokenizer_config.json` |
+| 1 | Tokenizer: BPE, special tokens, chat template | `data_pipeline/train_tokenizer.py`, `model/tokenizer_config.json` |
 | 2 | Data → tensors, label masking | `PretrainDataset` and `SFTDataset.generate_labels` in `dataset/lm_dataset.py` |
 | 3 | Embedding, RMSNorm, RoPE | `RMSNorm`, `precompute_freqs_cis`, `apply_rotary_pos_emb` in `model_minimind.py` |
 | 4 | Attention (GQA, causal mask) | `Attention.forward`, `repeat_kv` |

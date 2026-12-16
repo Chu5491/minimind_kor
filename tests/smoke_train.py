@@ -4,6 +4,7 @@ smoke_train.py — 학습 스모크 테스트 (CPU, fp32)
   1) loss_equal      원본(upstream 7ba28a9)과 현재 작업 트리를 임시 폴더에 꺼내 같은 인자로
                      train_pretrain.py → train_full_sft.py 를 실행하고 step 별 loss 가 완전히 같은지 비교한다.
                      학습 코드를 리팩토링해도 순전파 → loss → 역전파 → optimizer step 결과가 그대로인지 확인하는 기준선이다.
+                     토크나이저는 Phase 4 에서 한/영으로 바뀌었으므로 원본 사본에도 지금 토크나이저를 넣어 코드만 비교한다.
   2) any_cwd         저장소 루트에서 `python trainer/train_*.py` 로 실행해도 같은 loss 로, 저장소의 out/ · checkpoints/ 에 저장되는가
   3) custom_save_dir 다른 --save_dir 에 저장한 pretrain 가중치를 SFT 가 같은 --save_dir 에서 불러오는가
   4) eval_any_cwd    eval_llm.py 를 저장소 루트가 아닌 곳에서 실행해도 out/ 의 SFT 가중치로 생성까지 끝나는가
@@ -39,6 +40,8 @@ def export_baseline(dst):
     archive = subprocess.run(['git', '-C', ROOT, 'archive', BASE_REV], capture_output=True, check=True).stdout
     os.makedirs(dst)
     subprocess.run(['tar', '-x', '-C', dst], input=archive, check=True)
+    for name in ('tokenizer.json', 'tokenizer_config.json'):  # 원본 코드 + 지금 토크나이저: 학습 코드의 차이만 남긴다
+        shutil.copy2(os.path.join(ROOT, 'model', name), os.path.join(dst, 'model', name))
     return dst
 
 

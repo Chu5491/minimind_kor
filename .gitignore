@@ -9,5 +9,4 @@ docs-minimind/
 .venv/
 checkpoints/
 dataset/*.jsonl
-model_learn_tokenizer/
 minimind-3/

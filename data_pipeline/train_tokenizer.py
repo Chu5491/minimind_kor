@@ -1,21 +1,28 @@
-# 참고(원본 안내): 토크나이저("사전")를 다시 학습하는 것은 권장하지 않는다. MiniMind 에 이미 들어 있고 이 스크립트는 학습·참고용이다. 서로 다른 사전으로 학습한 모델은 출력이 전혀 호환되지 않아 커뮤니티의 모델 재사용성이 떨어진다. (이 프로젝트는 Phase 4 에서 한/영 토크나이저를 새로 학습한다)
-# Note: It is not recommended to re-train the tokenizer. MiniMind already includes one. This script is for learning and reference only. Training models with different tokenizers will lead to inconsistent outputs and reduce model reusability in the community.
+"""
+train_tokenizer.py — 한/영 byte-level BPE 토크나이저 학습 → model/tokenizer.json, model/tokenizer_config.json
+
+  입력: data_pipeline/build_pretrain.py 가 만든 dataset/pretrain_ko_en.jsonl (ko:en = 7:3)
+  vocab 6400 = byte 256 + special token 36 + BPE merge. special token 의 목록 · 순서와 chat template 은 원본 그대로라서
+  id(pad 0, bos 1, eos 2)와 대화 형식이 바뀌지 않는다. 원본 중국어 토크나이저는 model/tokenizer_zh_original/ 에 있다.
+  토크나이저가 바뀌면 embedding 각 행이 가리키는 토큰도 바뀌므로, 다른 토크나이저로 학습한 가중치는 쓸 수 없다
+  (trainer_utils.check_weight_sidecar 가 막는다).
+
+실행: python data_pipeline/train_tokenizer.py            # 학습 후 model/ 에 저장하고 평가 결과를 출력
+"""
 import os
 import json
+import argparse
 from tokenizers import decoders, models, pre_tokenizers, trainers, Tokenizer
 
-DATA_PATH = '../dataset/sft_t2t_mini.jsonl'
-TOKENIZER_DIR = '../model_learn_tokenizer/'
-VOCAB_SIZE = 6400
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 SPECIAL_TOKENS_NUM = 36
-MAX_LINES = 0  # 0 이면 전부 읽고, 양수면 앞의 N 줄만 쓴다 (빠른 시험 실행)
 
-def get_texts(data_path, max_lines=MAX_LINES):
+def get_texts(data_path, max_lines=0):
     """BPE 학습에 쓸 텍스트를 한 줄씩 내보낸다. 메인 데이터의 두 형식을 모두 지원한다.
 
     pretrain_t2t(_mini).jsonl 은 {"text": ...},
     sft_t2t(_mini).jsonl 은 {"conversations": [{"role":..., "content":...}, ...]} 형식이다.
-    예전에는 conversations 만 파싱해서, DATA_PATH 를 사전학습 말뭉치로 지정하면 텍스트를 하나도 얻지 못했고
+    예전에는 conversations 만 파싱해서, 입력을 사전학습 말뭉치로 지정하면 텍스트를 하나도 얻지 못했고
     BPE 가 initial_alphabet 만으로 학습되어 merge 가 하나도 없는 vocab 이 에러 없이 만들어졌다.
     """
     used = 0
@@ -42,7 +49,7 @@ def get_texts(data_path, max_lines=MAX_LINES):
             f'이대로 학습하면 빈 vocab 만 만들어집니다.'
         )
 
-def train_tokenizer(data_path, tokenizer_dir, vocab_size, special_tokens_num=SPECIAL_TOKENS_NUM):
+def train_tokenizer(data_path, tokenizer_dir, vocab_size, special_tokens_num=SPECIAL_TOKENS_NUM, max_lines=0):
     tokenizer = Tokenizer(models.BPE())
     tokenizer.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
     
@@ -67,14 +74,13 @@ def train_tokenizer(data_path, tokenizer_dir, vocab_size, special_tokens_num=SPE
         initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
         special_tokens=all_special_tokens
     )
-    texts = get_texts(data_path)
+    texts = get_texts(data_path, max_lines)
     tokenizer.train_from_iterator(texts, trainer=trainer)
     tokenizer.decoder = decoders.ByteLevel()
     tokenizer.add_special_tokens(special_tokens_list)
 
     os.makedirs(tokenizer_dir, exist_ok=True)
-    tokenizer.save(os.path.join(tokenizer_dir, "tokenizer.json"))
-    tokenizer.model.save(tokenizer_dir)
+    tokenizer.save(os.path.join(tokenizer_dir, "tokenizer.json"))  # vocab · merges 까지 이 파일 하나에 들어 있다
     tokenizer_json_path = os.path.join(tokenizer_dir, "tokenizer.json")
     with open(tokenizer_json_path, 'r', encoding='utf-8') as f:
         tokenizer_data = json.load(f)
@@ -185,5 +191,11 @@ def eval_tokenizer(tokenizer_dir):
             token_cache = []
 
 if __name__ == '__main__':
-    train_tokenizer(DATA_PATH, TOKENIZER_DIR, VOCAB_SIZE)
-    eval_tokenizer(TOKENIZER_DIR)
+    parser = argparse.ArgumentParser(description="한/영 BPE 토크나이저 학습")
+    parser.add_argument('--data_path', type=str, default=os.path.join(ROOT, 'dataset', 'pretrain_ko_en.jsonl'), help="학습 텍스트 jsonl ({\"text\"} 또는 {\"conversations\"})")
+    parser.add_argument('--out_dir', type=str, default=os.path.join(ROOT, 'model'), help="tokenizer.json · tokenizer_config.json 을 저장할 폴더")
+    parser.add_argument('--vocab_size', type=int, default=6400, help="vocab 크기 (MiniMindConfig.vocab_size 와 같아야 한다)")
+    parser.add_argument('--max_lines', type=int, default=0, help="0 이면 전부, 양수면 앞의 N 줄만 사용 (빠른 시험 실행)")
+    args = parser.parse_args()
+    train_tokenizer(args.data_path, args.out_dir, args.vocab_size, max_lines=args.max_lines)
+    eval_tokenizer(args.out_dir)

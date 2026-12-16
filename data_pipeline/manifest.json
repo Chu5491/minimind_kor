@@ -1,0 +1,76 @@
+{
+  "pretrain": {
+    "output": "dataset/pretrain_ko_en.jsonl",
+    "lines": 260843,
+    "chars": 100000673,
+    "sha256": "819766b6b8276221af63236a061633aee32a8e23feafbab26fdaa08018247a22",
+    "settings": {
+      "total_chars": 100000000,
+      "seed": 42,
+      "chunk_chars": 512,
+      "min_doc_chars": 200,
+      "min_chunk_chars": 32,
+      "min_hangul": 0.5
+    },
+    "sources": [
+      {
+        "key": "ko_wiki",
+        "path": "wikimedia/wikipedia",
+        "name": "20231101.ko",
+        "revision": "b04c8d1ceb2f5cd4588862100d08de323dccfbaa",
+        "license": "CC BY-SA 3.0 + GFDL",
+        "share": 0.7,
+        "docs_used": 56947,
+        "chunks": 181677,
+        "chars": 70000415
+      },
+      {
+        "key": "en_wiki",
+        "path": "wikimedia/wikipedia",
+        "name": "20231101.en",
+        "revision": "b04c8d1ceb2f5cd4588862100d08de323dccfbaa",
+        "license": "CC BY-SA 3.0 + GFDL",
+        "share": 0.15,
+        "docs_used": 6670,
+        "chunks": 38271,
+        "chars": 15000054
+      },
+      {
+        "key": "tinystories",
+        "path": "roneneldan/TinyStories",
+        "name": null,
+        "revision": "f54c09fd23315a6f9c86f9dc80f725de7d8f9c64",
+        "license": "CDLA-Sharing-1.0",
+        "share": 0.15,
+        "docs_used": 16484,
+        "chunks": 40895,
+        "chars": 15000204
+      }
+    ]
+  },
+  "sft": {
+    "output": "dataset/sft_ko_en.jsonl",
+    "lines": 30221,
+    "sha256": "c4123d9c0aef80ce3555470c68e46889e6ebb7db6b56d066d6b03979279e574b",
+    "settings": {
+      "seed": 42,
+      "ko_share": 0.7
+    },
+    "sources": {
+      "ko": {
+        "path": "beomi/KoAlpaca-v1.1a",
+        "revision": "03d3122c530b1e47195c08a3d851eeadddad9689",
+        "license": "표기 없음 (데이터셋 카드 · README 에 라이선스가 없음, 2026-12-16 확인)",
+        "rows_in": 21155,
+        "kept": 21155
+      },
+      "en": {
+        "path": "yahma/alpaca-cleaned",
+        "revision": "12567cabf869d7c92e573c7c783905fc160e9639",
+        "license": "CC BY 4.0",
+        "rows_in": 51760,
+        "kept": 9066
+      }
+    }
+  }
+}

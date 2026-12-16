@@ -12,7 +12,7 @@
 
 > 🚧 **마이그레이션 진행 중입니다. 현재 Phase 3까지 끝났습니다(아래 [로드맵](#-마이그레이션-로드맵) 참고).**
 > 지금까지 실행 경로, AMP, MPS, 가중치 로딩 보호, 코어 트레이너 구조, 모델 코드 주석과 가독성이 바뀌었습니다. 학습 결과(step별 loss)와 모델 출력은 여전히 원본(upstream `7ba28a9`)과 같고, 스모크 테스트로 확인합니다.
-> 코드의 주석, 로그, 도움말, 에러 메시지, 평가·데모 프롬프트는 모두 한국어로 바꿨습니다. 다만 학습 중 모델에 입력되는 문자열은 아직 중국어입니다. 해당 문자열은 SFT 시스템 프롬프트 5개, 보상 모델 프롬프트, agent RL 도구 데이터이며, 중국어 토크나이저와 함께 Phase 4·5에서 바꿉니다.
+> 코드의 주석, 로그, 도움말, 에러 메시지, 평가·데모 프롬프트는 모두 한국어로 바꿨습니다. 다만 학습 중 모델에 입력되는 문자열은 아직 중국어입니다. 해당 문자열은 SFT 시스템 프롬프트 5개, 보상 모델 프롬프트, agent RL 도구 데이터이며, Phase 4·5에서 바꿉니다. 토크나이저는 이미 한/영 토크나이저로 바꿨습니다.
 
 ---
 
@@ -66,20 +66,20 @@ minimind_kor/
 ├── model/
 │   ├── model_minimind.py   # Config · RMSNorm · RoPE · Attention · FFN · MoE · CausalLM · generate
 │   ├── model_lora.py       # [심화] LoRA
-│   └── tokenizer*.json     # 원본 중국어 BPE → 한/영 토크나이저로 교체 (Phase 4)
+│   ├── tokenizer*.json     # 한/영 byte-level BPE (vocab 6400, data_pipeline/train_tokenizer.py 로 학습)
+│   └── tokenizer_zh_original/  # 원본 중국어 중심 토크나이저 (비교용)
 ├── dataset/
 │   └── lm_dataset.py       # jsonl → (input_ids, labels)  → DPO/RL용 Dataset은 rl_dataset.py로 분리 (Phase 5)
 ├── trainer/
 │   ├── train_pretrain.py   # [코어] 사전학습
 │   ├── train_full_sft.py   # [코어] 지시 미세조정
 │   ├── trainer_utils.py    # [인프라] DDP · AMP · seed · 체크포인트
-│   ├── train_tokenizer.py  # → data_pipeline/ 으로 이동 (Phase 4)
 │   └── train_lora / dpo / distillation / ppo / grpo / agent.py, rollout_engine.py
 │                           # [심화] → trainer/advanced/ 로 이동 (Phase 5)
 ├── eval_llm.py             # 대화형 추론
 ├── scripts/                # 모델 변환(Qwen3/HF 포맷) · OpenAI 호환 서버 · 웹 데모
 ├── tests/                  # CPU fp32 스모크 테스트 + 초소형 fixtures
-├── data_pipeline/          # 한/영 학습 데이터 만들기: build_pretrain.py · build_sft.py · clean.py (토크나이저 학습은 Phase 4에서 이곳으로)
+├── data_pipeline/          # 한/영 학습 데이터와 토크나이저: build_pretrain.py · build_sft.py · clean.py · train_tokenizer.py · manifest.json
 └── docs/                   # (Phase 6 예정) 스터디 로드맵 · shape 지도 · 체크포인트 호환 표
 ```
 
@@ -145,6 +145,23 @@ HF `datasets`로 출처를 revision까지 고정해 받고, 같은 seed면 같�
 
 정제 단계: NFC 정규화(자모로 분리된 한글 합치기) → 제어 문자·공백 정리 → 짧은 문서와 한글 비율이 낮은 한국어 문서 제거 → 문단 경계에서 512자 이하로 자르기 → 완전 중복 제거.
 
+토크나이저는 이렇게 만든 사전학습 말뭉치로 학습합니다. 같은 말뭉치로 학습하면 같은 파일이 나옵니다.
+
+```bash
+.venv/bin/python data_pipeline/train_tokenizer.py  # → model/tokenizer.json · model/tokenizer_config.json
+```
+
+- vocab 6400, special token 36개의 목록·순서·id(pad 0 · bos 1 · eos 2), chat template은 원본과 같습니다. 바뀌는 것은 BPE vocab과 merge뿐입니다.
+- 압축률은 chars/token이며, 클수록 한 토큰이 더 많은 글자를 담습니다. 1보다 작으면 글자 하나가 여러 토큰(byte)으로 쪼개진다는 뜻입니다. 아래 값은 `tests/smoke_tokenizer.py`의 샘플로 잰 것입니다.
+
+| 텍스트 | 한/영 토크나이저 | 원본 중국어 토크나이저 (`model/tokenizer_zh_original/`) |
+|---|---|---|
+| 한국어 | 1.68 | 0.48 |
+| 영어 | 3.17 | 3.19 |
+| 한/영 혼합 | 1.90 | 1.47 |
+
+- 토크나이저가 바뀌면 embedding의 각 행이 가리키는 토큰도 바뀝니다. 그래서 다른 토크나이저로 학습한 가중치는 불러오지 않습니다(사이드카의 토크나이저 해시로 확인).
+
 ## 🧭 마이그레이션 로드맵
 
 | Phase | 내용 | 상태 |
@@ -178,7 +195,7 @@ Phase 1~3은 원본 토크나이저를 그대로 둔 채 진행합니다. 그래
 
 | Step | 주제 | 읽을 곳 |
 |---|---|---|
-| 1 | 토크나이저: BPE, special token, chat template | `trainer/train_tokenizer.py`, `model/tokenizer_config.json` |
+| 1 | 토크나이저: BPE, special token, chat template | `data_pipeline/train_tokenizer.py`, `model/tokenizer_config.json` |
 | 2 | 데이터 → 텐서, label masking | `dataset/lm_dataset.py`의 `PretrainDataset`, `SFTDataset.generate_labels` |
 | 3 | 임베딩, RMSNorm, RoPE | `model_minimind.py`의 `RMSNorm`, `precompute_freqs_cis`, `apply_rotary_pos_emb` |
 | 4 | Attention (GQA, causal mask) | `Attention.forward`, `repeat_kv` |
