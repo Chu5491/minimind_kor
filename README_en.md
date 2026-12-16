@@ -12,7 +12,7 @@ This is a fork of [jingyaogong/minimind](https://github.com/jingyaogong/minimind
 
 > 🚧 **Migration in progress. Phase 1 is done (see the [roadmap](#-migration-roadmap)).**
 > So far only paths, AMP and MPS have changed; training results are still identical to upstream `7ba28a9`, as the smoke tests check.
-> The remaining Chinese comments, logs and default prompts, and the Chinese tokenizer, are replaced phase by phase.
+> Comments, logs, help, error messages and eval/demo prompts in the code are now Korean. The strings the model reads during training are still Chinese: 5 SFT system prompts, the reward-model prompt and the agent-RL tool data. They change together with the Chinese tokenizer in Phases 4–5.
 
 ---
 
