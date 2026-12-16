@@ -98,7 +98,7 @@ uv pip install --python .venv/bin/python torch==2.6.0 transformers==4.57.6 datas
 ### 2. 스모크 테스트 (CPU, fp32)
 
 ```bash
-for t in model tokenizer train; do .venv/bin/python tests/smoke_$t.py || break; done
+for t in model tokenizer train checkpoint; do .venv/bin/python tests/smoke_$t.py || break; done
 ```
 
 | 스크립트 | 확인하는 것 |
@@ -106,6 +106,7 @@ for t in model tokenizer train; do .venv/bin/python tests/smoke_$t.py || break; 
 | `tests/smoke_model.py` | 원본 `7ba28a9` 대비 `state_dict` 키·shape·dtype(L0), 같은 가중치에서의 logits·greedy 생성(L1) |
 | `tests/smoke_tokenizer.py` | special token id(pad 0 · bos 1 · eos 2), vocab 크기, round-trip, chat template, 언어별 압축률 |
 | `tests/smoke_train.py` | 원본과 현재 코드로 초소형 pretrain → SFT를 돌려 step별 loss가 완전히 같은지. 실행 위치와 무관한지, `--save_dir`가 반영되는지, `eval_llm.py`가 동작하는지, MPS에서 학습되는지 |
+| `tests/smoke_checkpoint.py` | 가중치를 저장할 때 토크나이저 해시 사이드카(`.json`)가 함께 기록되는지, key가 다르거나 토크나이저가 다른 가중치를 불러오면 실패하는지, 원본과 현재 코드가 서로의 재개용 체크포인트로 학습을 이어 갔을 때 loss가 같은지 |
 
 ### 3. 초소형 학습과 추론 해 보기
 

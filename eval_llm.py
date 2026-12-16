@@ -7,7 +7,7 @@ import torch
 from transformers import AutoTokenizer, AutoModelForCausalLM, TextStreamer
 from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
 from model.model_lora import *
-from trainer.trainer_utils import setup_seed, get_model_params, ROOT_DIR, default_device
+from trainer.trainer_utils import setup_seed, get_model_params, ROOT_DIR, default_device, check_weight_sidecar
 warnings.filterwarnings('ignore')
 
 def init_model(args):
@@ -21,6 +21,7 @@ def init_model(args):
         ))
         moe_suffix = '_moe' if args.use_moe else ''
         ckp = os.path.join(args.save_dir, f'{args.weight}_{args.hidden_size}{moe_suffix}.pth')
+        check_weight_sidecar(ckp, args.load_from)  # 다른 토크나이저로 학습한 가중치면 여기서 멈춘다
         model.load_state_dict(torch.load(ckp, map_location=args.device), strict=True)
         if args.lora_weight != 'None':
             apply_lora(model, rank=args.lora_rank)

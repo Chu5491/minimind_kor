@@ -7,6 +7,8 @@ __package__ = "trainer"
 ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))  # 저장소 루트: 기본 경로(model/, out/, checkpoints/, dataset/)의 기준
 sys.path.append(ROOT_DIR)
 import ast
+import hashlib
+import json
 import operator
 import random
 import re
@@ -159,6 +161,41 @@ def lm_checkpoint(lm_config, weight='full_sft', model=None, optimizer=None, epoc
         return None
 
 
+# ======== 가중치 저장 · 토크나이저 사이드카 ========
+def tokenizer_fingerprint(tokenizer_path=os.path.join(ROOT_DIR, 'model')):
+    # tokenizer.json(vocab · merges · special token)의 sha256. 토크나이저가 바뀌면 embedding 의 각 행이 가리키는 토큰도 바뀐다
+    with open(os.path.join(tokenizer_path, 'tokenizer.json'), 'rb') as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def save_weights(model, lm_config, save_dir, weight, tokenizer_path=os.path.join(ROOT_DIR, 'model')):
+    # 추론용 fp16 가중치 {weight}_{hidden}{_moe}.pth 와, 어떤 토크나이저로 학습했는지 적은 사이드카 .json 을 함께 저장한다
+    moe_suffix = '_moe' if lm_config.use_moe else ''
+    path = f'{save_dir}/{weight}_{lm_config.hidden_size}{moe_suffix}'
+    raw_model = model.module if isinstance(model, DistributedDataParallel) else model
+    raw_model = getattr(raw_model, '_orig_mod', raw_model)
+    torch.save({k: v.half().cpu() for k, v in raw_model.state_dict().items()}, f'{path}.pth')
+    sidecar = {'tokenizer_sha256': tokenizer_fingerprint(tokenizer_path), 'vocab_size': lm_config.vocab_size,
+               'hidden_size': lm_config.hidden_size, 'num_hidden_layers': lm_config.num_hidden_layers, 'use_moe': bool(lm_config.use_moe)}
+    with open(f'{path}.json', 'w', encoding='utf-8') as f:
+        json.dump(sidecar, f, indent=2)
+
+
+def check_weight_sidecar(weight_path, tokenizer_path=os.path.join(ROOT_DIR, 'model')):
+    # 가중치를 학습한 토크나이저와 지금 토크나이저가 같은지 확인한다.
+    # vocab 크기가 같으면 shape 도 같아서 다른 토크나이저의 가중치가 에러 없이 로드되고 출력만 조용히 망가지기 때문이다
+    sidecar_path = os.path.splitext(weight_path)[0] + '.json'
+    if not os.path.exists(sidecar_path):
+        Logger(f'[경고] {sidecar_path} 가 없어 토크나이저 일치 여부를 확인할 수 없습니다')
+        return
+    with open(sidecar_path, encoding='utf-8') as f:
+        recorded = json.load(f)['tokenizer_sha256']
+    current = tokenizer_fingerprint(tokenizer_path)
+    if recorded != current:
+        raise ValueError(f'{weight_path} 는 다른 토크나이저로 학습된 가중치입니다 '
+                         f'(사이드카 {recorded[:12]}… ≠ 현재 {current[:12]}…, 토크나이저 폴더: {tokenizer_path})')
+
+
 # ======== 모델 · 토크나이저 초기화 ========
 def init_model(lm_config, from_weight='pretrain', tokenizer_path=os.path.join(ROOT_DIR, 'model'), save_dir=os.path.join(ROOT_DIR, 'out'), device='cuda'):
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
@@ -167,8 +204,9 @@ def init_model(lm_config, from_weight='pretrain', tokenizer_path=os.path.join(RO
     if from_weight!= 'none':
         moe_suffix = '_moe' if lm_config.use_moe else ''
         weight_path = f'{save_dir}/{from_weight}_{lm_config.hidden_size}{moe_suffix}.pth'
+        check_weight_sidecar(weight_path, tokenizer_path)
         weights = torch.load(weight_path, map_location='cpu')
-        model.load_state_dict(weights, strict=False)
+        model.load_state_dict(weights, strict=True)  # key 가 하나라도 다르면 실패: 조용히 랜덤 가중치로 학습하는 것을 막는다
         del weights
 
     get_model_params(model, lm_config)
