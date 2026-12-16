@@ -79,7 +79,7 @@ minimind_kor/
 ├── eval_llm.py             # 대화형 추론
 ├── scripts/                # 모델 변환(Qwen3/HF 포맷) · OpenAI 호환 서버 · 웹 데모
 ├── tests/                  # CPU fp32 스모크 테스트 + 초소형 fixtures
-├── data_pipeline/          # (Phase 4 예정) 한/영 데이터 수집·정제 + 토크나이저 학습
+├── data_pipeline/          # 한/영 학습 데이터 만들기: build_pretrain.py · build_sft.py · clean.py (토크나이저 학습은 Phase 4에서 이곳으로)
 └── docs/                   # (Phase 6 예정) 스터디 로드맵 · shape 지도 · 체크포인트 호환 표
 ```
 
@@ -98,7 +98,7 @@ uv pip install --python .venv/bin/python torch==2.6.0 transformers==4.57.6 datas
 ### 2. 스모크 테스트 (CPU, fp32)
 
 ```bash
-for t in model tokenizer train checkpoint; do .venv/bin/python tests/smoke_$t.py || break; done
+for t in model tokenizer train checkpoint pipeline; do .venv/bin/python tests/smoke_$t.py || break; done
 ```
 
 | 스크립트 | 확인하는 것 |
@@ -107,6 +107,7 @@ for t in model tokenizer train checkpoint; do .venv/bin/python tests/smoke_$t.py
 | `tests/smoke_tokenizer.py` | special token id(pad 0 · bos 1 · eos 2), vocab 크기, round-trip, chat template, 언어별 압축률 |
 | `tests/smoke_train.py` | 원본과 현재 코드로 초소형 pretrain → SFT를 돌려 step별 loss가 완전히 같은지. 실행 위치와 무관한지, `--save_dir`가 반영되는지, `eval_llm.py`가 동작하는지, MPS에서 학습되는지 |
 | `tests/smoke_checkpoint.py` | 가중치를 저장할 때 토크나이저 해시 사이드카(`.json`)가 함께 기록되는지, key가 다르거나 토크나이저가 다른 가중치를 불러오면 실패하는지, 원본과 현재 코드가 서로의 재개용 체크포인트로 학습을 이어 갔을 때 loss가 같은지 |
+| `tests/smoke_pipeline.py` | (네트워크 없이) 데이터 정제(NFC, 공백, 한글 비율, 문단 단위 자르기), 중복·짧은 문서 제거, Alpaca → 대화 변환, 만든 줄을 `PretrainDataset`·`SFTDataset`이 그대로 읽는지 |
 
 ### 3. 초소형 학습과 추론 해 보기
 
@@ -124,6 +125,25 @@ echo 0 | .venv/bin/python eval_llm.py --weight full_sft --hidden_size 64 --num_h
 - 이 정도 학습량의 모델은 의미 있는 문장을 만들지 못합니다. 목적은 파이프라인이 끝까지 돌아가는지 확인하는 것입니다.
 - `--device`를 생략하면 cuda → mps → cpu 순서로 고릅니다.
 - Apple Silicon(MPS)에서는 bf16 autocast로 학습합니다. `--dtype float16`을 주면 bfloat16으로 바뀝니다. torch 2.6의 GradScaler가 MPS에서 동작하지 않기 때문입니다.
+
+### 4. 한/영 학습 데이터 만들기 (`data_pipeline/`)
+
+HF `datasets`로 출처를 revision까지 고정해 받고, 같은 seed면 같은 파일이 나옵니다. 결과의 줄 수, 글자 수, sha256과 출처는 `data_pipeline/manifest.json`에 기록됩니다. 데이터 파일 자체는 git에 올리지 않습니다.
+
+```bash
+.venv/bin/python data_pipeline/build_pretrain.py   # → dataset/pretrain_ko_en.jsonl (정제 후 약 1억 글자, ko:en = 7:3)
+.venv/bin/python data_pipeline/build_sft.py        # → dataset/sft_ko_en.jsonl (한/영 지시-응답 대화, 샘플 수 기준 7:3)
+```
+
+| 용도 | 출처 | 비율 | 라이선스 |
+|---|---|---|---|
+| 사전학습 | `wikimedia/wikipedia` 20231101.ko | 70% | CC BY-SA 3.0 + GFDL |
+| 사전학습 | `wikimedia/wikipedia` 20231101.en (스트리밍, 필요한 만큼만) | 15% | CC BY-SA 3.0 + GFDL |
+| 사전학습 | `roneneldan/TinyStories` (스트리밍) | 15% | CDLA-Sharing-1.0 |
+| SFT | `beomi/KoAlpaca-v1.1a` (전부) | 70% | **표기 없음** (데이터셋 카드·README에 라이선스가 없음) |
+| SFT | `yahma/alpaca-cleaned` | 30% | CC BY 4.0 |
+
+정제 단계: NFC 정규화(자모로 분리된 한글 합치기) → 제어 문자·공백 정리 → 짧은 문서와 한글 비율이 낮은 한국어 문서 제거 → 문단 경계에서 512자 이하로 자르기 → 완전 중복 제거.
 
 ## 🧭 마이그레이션 로드맵
 

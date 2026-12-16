@@ -1,5 +1,6 @@
 # MiniMind Datasets
 
-다운로드한 데이터셋 파일을 이 폴더에 둡니다.
+학습 데이터(`*.jsonl`)는 `data_pipeline/` 스크립트로 이 폴더에 만듭니다 (git 에는 올리지 않습니다).
+`python data_pipeline/build_pretrain.py` → `pretrain_ko_en.jsonl`, `python data_pipeline/build_sft.py` → `sft_ko_en.jsonl`
 
-Place the downloaded dataset file in the current directory.
+Training data (`*.jsonl`) is generated here by the `data_pipeline/` scripts and is not committed to git.

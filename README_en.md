@@ -79,7 +79,7 @@ minimind_kor/
 ├── eval_llm.py             # interactive inference
 ├── scripts/                # model conversion (Qwen3/HF formats) · OpenAI-compatible server · web demo
 ├── tests/                  # CPU fp32 smoke tests + tiny fixtures
-├── data_pipeline/          # (Phase 4) Korean/English data collection, cleaning, tokenizer training
+├── data_pipeline/          # builds the Korean/English training data: build_pretrain.py · build_sft.py · clean.py (tokenizer training moves here in Phase 4)
 └── docs/                   # (Phase 6) study roadmap · shape map · checkpoint compatibility table
 ```
 
@@ -98,7 +98,7 @@ uv pip install --python .venv/bin/python torch==2.6.0 transformers==4.57.6 datas
 ### 2. Smoke tests (CPU, fp32)
 
 ```bash
-for t in model tokenizer train checkpoint; do .venv/bin/python tests/smoke_$t.py || break; done
+for t in model tokenizer train checkpoint pipeline; do .venv/bin/python tests/smoke_$t.py || break; done
 ```
 
 | Script | What it checks |
@@ -107,6 +107,7 @@ for t in model tokenizer train checkpoint; do .venv/bin/python tests/smoke_$t.py
 | `tests/smoke_tokenizer.py` | special token ids (pad 0, bos 1, eos 2), vocab size, round-trip, chat template, chars per token by language |
 | `tests/smoke_train.py` | runs a tiny pretrain → SFT with the original and the current code and requires identical per-step losses; also checks that runs work from any directory, `--save_dir` is honoured, `eval_llm.py` works, and training runs on MPS |
 | `tests/smoke_checkpoint.py` | saving weights also writes a tokenizer-hash sidecar (`.json`); loading fails on mismatched keys or a different tokenizer; the original and the current code resume from each other's resume checkpoints with identical losses |
+| `tests/smoke_pipeline.py` | (offline) data cleaning (NFC, whitespace, Hangul ratio, paragraph-boundary chunking), duplicate and short-document removal, Alpaca → conversation conversion, and that `PretrainDataset` / `SFTDataset` read the produced lines as they are |
 
 ### 3. Try a tiny training run and inference
 
@@ -124,6 +125,25 @@ echo 0 | .venv/bin/python eval_llm.py --weight full_sft --hidden_size 64 --num_h
 - A model trained this little cannot produce meaningful text. The point is to see the pipeline run end to end.
 - Without `--device`, the device is chosen in the order cuda → mps → cpu.
 - On Apple Silicon (MPS), training uses bf16 autocast. `--dtype float16` is switched to bfloat16, because torch 2.6's GradScaler does not work on MPS.
+
+### 4. Build the Korean/English training data (`data_pipeline/`)
+
+The scripts use plain Hugging Face `datasets` with every source pinned to a revision, so the same seed produces the same file. Line counts, character counts, sha256 and sources are recorded in `data_pipeline/manifest.json`. The data files themselves are not committed.
+
+```bash
+.venv/bin/python data_pipeline/build_pretrain.py   # → dataset/pretrain_ko_en.jsonl (~100M cleaned characters, ko:en = 7:3)
+.venv/bin/python data_pipeline/build_sft.py        # → dataset/sft_ko_en.jsonl (Korean/English instruction conversations, 7:3 by sample count)
+```
+
+| Use | Source | Share | License |
+|---|---|---|---|
+| Pretraining | `wikimedia/wikipedia` 20231101.ko | 70% | CC BY-SA 3.0 + GFDL |
+| Pretraining | `wikimedia/wikipedia` 20231101.en (streamed, only what is needed) | 15% | CC BY-SA 3.0 + GFDL |
+| Pretraining | `roneneldan/TinyStories` (streamed) | 15% | CDLA-Sharing-1.0 |
+| SFT | `beomi/KoAlpaca-v1.1a` (all of it) | 70% | **not stated** (no license on the dataset card or README) |
+| SFT | `yahma/alpaca-cleaned` | 30% | CC BY 4.0 |
+
+Cleaning: NFC normalization (recombines decomposed Hangul) → control-character and whitespace cleanup → drop short documents and Korean documents with a low Hangul ratio → split at paragraph boundaries into chunks of at most 512 characters → exact-duplicate removal.
 
 ## 🧭 Migration roadmap
 
