@@ -43,7 +43,7 @@ def init_model(args):
             load_lora(model, os.path.join('..', args.save_dir, f'{args.lora_weight}_{args.hidden_size}{moe_suffix}.pth'))
     else:
         model = AutoModelForCausalLM.from_pretrained(args.load_from, trust_remote_code=True)
-    print(f'MiniMind模型参数量: {sum(p.numel() for p in model.parameters()) / 1e6:.2f} M(illion)')
+    print(f'MiniMind 모델 파라미터 수: {sum(p.numel() for p in model.parameters()) / 1e6:.2f} M(illion)')
     if torch.device(device).type == 'cuda': model = model.half()
     return model.eval().to(device), tokenizer
 
@@ -60,7 +60,7 @@ class ChatRequest(BaseModel):
     chat_template_kwargs: dict = None
     
     def get_open_thinking(self) -> bool:
-        """兼容多种方式开启 thinking"""
+        """여러 방식으로 thinking 을 켜는 요청을 모두 지원한다"""
         if self.open_thinking:
             return True
         if self.chat_template_kwargs:
@@ -260,17 +260,17 @@ def chat_completions(request: ChatRequest):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Server for MiniMind")
-    parser.add_argument('--load_from', default='../model', type=str, help="模型加载路径（model=原生torch权重，其他路径=transformers格式）")
-    parser.add_argument('--save_dir', default='out', type=str, help="模型权重目录")
-    parser.add_argument('--weight', default='full_sft', type=str, help="权重名称前缀（pretrain, full_sft, dpo, reason, ppo_actor, grpo, spo）")
-    parser.add_argument('--lora_weight', default='None', type=str, help="LoRA权重名称（None表示不使用，可选：lora_identity, lora_medical）")
-    parser.add_argument('--lora_rank', default=16, type=int, help="LoRA rank，需与训练时一致（默认16）")
-    parser.add_argument('--hidden_size', default=768, type=int, help="隐藏层维度")
-    parser.add_argument('--num_hidden_layers', default=8, type=int, help="隐藏层数量")
-    parser.add_argument('--max_seq_len', default=8192, type=int, help="最大序列长度")
-    parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="是否使用MoE架构（0=否，1=是）")
-    parser.add_argument('--inference_rope_scaling', default=False, action='store_true', help="启用RoPE位置编码外推（4倍，仅解决位置编码问题）")
-    parser.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu', type=str, help="运行设备")
+    parser.add_argument('--load_from', default='../model', type=str, help="모델을 불러올 경로 (model 폴더=PyTorch 가중치, 그 밖의 경로=transformers 포맷)")
+    parser.add_argument('--save_dir', default='out', type=str, help="모델 가중치 폴더")
+    parser.add_argument('--weight', default='full_sft', type=str, help="가중치 이름 접두사 (pretrain, full_sft, dpo, reason, ppo_actor, grpo, spo)")
+    parser.add_argument('--lora_weight', default='None', type=str, help="LoRA 가중치 이름 (None 이면 사용 안 함, 예: lora_identity, lora_medical)")
+    parser.add_argument('--lora_rank', default=16, type=int, help="LoRA rank, 학습 때와 같아야 함 (기본값 16)")
+    parser.add_argument('--hidden_size', default=768, type=int, help="hidden size (토큰 벡터 차원 D)")
+    parser.add_argument('--num_hidden_layers', default=8, type=int, help="트랜스포머 블록(layer) 수")
+    parser.add_argument('--max_seq_len', default=8192, type=int, help="최대 시퀀스 길이")
+    parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="MoE 구조 사용 여부 (0=아니오, 1=예)")
+    parser.add_argument('--inference_rope_scaling', default=False, action='store_true', help="RoPE 위치 인코딩 외삽(YaRN) 사용 (4배, 위치 인코딩 문제만 해결)")
+    parser.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu', type=str, help="실행 device")
     args = parser.parse_args()
     device = args.device
     model, tokenizer = init_model(args)
