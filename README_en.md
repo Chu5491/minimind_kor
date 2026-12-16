@@ -10,8 +10,8 @@ This is a fork of [jingyaogong/minimind](https://github.com/jingyaogong/minimind
 - **Restructure the code** so the training loop is not buried under infrastructure (DDP, AMP, logging, checkpoints).
 - Separate the beginner path from the advanced features, **without removing any original feature**.
 
-> 🚧 **Migration in progress. Phase 0 is done (see the [roadmap](#-migration-roadmap)).**
-> The code is still identical to upstream `7ba28a9`; only CPU smoke tests have been added.
+> 🚧 **Migration in progress. Phase 1 is done (see the [roadmap](#-migration-roadmap)).**
+> So far only paths, AMP and MPS have changed; training results are still identical to upstream `7ba28a9`, as the smoke tests check.
 > The remaining Chinese comments, logs and default prompts, and the Chinese tokenizer, are replaced phase by phase.
 
 ---
@@ -105,33 +105,32 @@ for t in model tokenizer train; do .venv/bin/python tests/smoke_$t.py || break; 
 |---|---|
 | `tests/smoke_model.py` | `state_dict` keys, shapes and dtypes against upstream `7ba28a9` (L0); logits and greedy generation with the same weights (L1) |
 | `tests/smoke_tokenizer.py` | special token ids (pad 0, bos 1, eos 2), vocab size, round-trip, chat template, chars per token by language |
-| `tests/smoke_train.py` | runs a tiny pretrain → SFT with the original and the current code and requires identical per-step losses |
+| `tests/smoke_train.py` | runs a tiny pretrain → SFT with the original and the current code and requires identical per-step losses; also checks that runs work from any directory, `--save_dir` is honoured, `eval_llm.py` works, and training runs on MPS |
 
 ### 3. Try a tiny training run and inference
 
 The real Korean/English training data will come from `data_pipeline/` in Phase 4. Until then, the tiny data in `tests/fixtures/` runs the whole training loop end to end.
 
 ```bash
-cd trainer
-../.venv/bin/python train_pretrain.py --device cpu --num_workers 0 --hidden_size 64 --num_hidden_layers 2 \
-  --epochs 1 --batch_size 2 --max_seq_len 64 --log_interval 10 --data_path ../tests/fixtures/pretrain_tiny.jsonl
-../.venv/bin/python train_full_sft.py --device cpu --num_workers 0 --hidden_size 64 --num_hidden_layers 2 \
-  --epochs 1 --batch_size 2 --max_seq_len 128 --log_interval 2 --data_path ../tests/fixtures/sft_tiny.jsonl
-cd ..
+.venv/bin/python trainer/train_pretrain.py --device cpu --num_workers 0 --hidden_size 64 --num_hidden_layers 2 \
+  --epochs 1 --batch_size 2 --max_seq_len 64 --log_interval 10 --data_path tests/fixtures/pretrain_tiny.jsonl
+.venv/bin/python trainer/train_full_sft.py --device cpu --num_workers 0 --hidden_size 64 --num_hidden_layers 2 \
+  --epochs 1 --batch_size 2 --max_seq_len 128 --log_interval 2 --data_path tests/fixtures/sft_tiny.jsonl
 echo 0 | .venv/bin/python eval_llm.py --weight full_sft --hidden_size 64 --num_hidden_layers 2 --device cpu --max_new_tokens 16
 ```
 
-- Weights go to `out/` and resume checkpoints to `checkpoints/`. Git ignores both folders.
+- Wherever you run them from, weights go to the repository's `out/` and resume checkpoints to `checkpoints/`. Git ignores both folders.
 - A model trained this little cannot produce meaningful text. The point is to see the pipeline run end to end.
-- The training scripts must currently be run from inside `trainer/`. Phase 1 makes them runnable from any directory.
+- Without `--device`, the device is chosen in the order cuda → mps → cpu.
+- On Apple Silicon (MPS), training uses bf16 autocast. `--dtype float16` is switched to bfloat16, because torch 2.6's GradScaler does not work on MPS.
 
 ## 🧭 Migration roadmap
 
 | Phase | Work | Status |
 |---|---|---|
 | 0 | Environment, upstream baseline tag (`upstream-7ba28a9`), CPU smoke tests | ✅ done |
-| 1 | Paths independent of the working directory, `torch.amp` API, MPS support | ⏳ next |
-| 2 | Core trainer refactor: no globals, ML logic separated from infra, `--use_swanlab` | planned |
+| 1 | Paths independent of the working directory, `torch.amp` API, MPS support (4 core files) | ✅ done |
+| 2 | Core trainer refactor: no globals, ML logic separated from infra, `--use_swanlab` | ⏳ next |
 | 3 | Readable model code: shape comments, one-liners split. **`state_dict` keys frozen** | planned |
 | 4 | `data_pipeline/`: Korean/English data and tokenizer (vocab 6400, ko:en = 7:3) | planned |
 | 5 | Advanced area: `trainer/advanced/`, `rl_dataset.py`, language cleanup (logic unchanged) | planned |

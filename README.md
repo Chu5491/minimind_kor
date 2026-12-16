@@ -10,8 +10,8 @@
 - 학습 루프가 인프라 코드(DDP, AMP, 로깅, 체크포인트)에 가려지지 않게 **구조를 나눕니다**.
 - 입문 핵심 경로와 심화 기능을 구분하되, **원본 기능은 하나도 삭제하지 않습니다**.
 
-> 🚧 **마이그레이션 진행 중입니다. 현재 Phase 0까지 끝났습니다(아래 [로드맵](#-마이그레이션-로드맵) 참고).**
-> 지금 코드는 원본(upstream `7ba28a9`)과 같고, CPU 스모크 테스트만 추가된 상태입니다.
+> 🚧 **마이그레이션 진행 중입니다. 현재 Phase 1까지 끝났습니다(아래 [로드맵](#-마이그레이션-로드맵) 참고).**
+> 지금까지는 실행 경로, AMP, MPS만 바뀌었고, 학습 결과는 원본(upstream `7ba28a9`)과 같습니다. 스모크 테스트로 확인합니다.
 > 코드 주석, 로그, 기본 프롬프트에 남은 중국어와 중국어 토크나이저는 이후 Phase에서 순서대로 바꿉니다.
 
 ---
@@ -105,33 +105,32 @@ for t in model tokenizer train; do .venv/bin/python tests/smoke_$t.py || break; 
 |---|---|
 | `tests/smoke_model.py` | 원본 `7ba28a9` 대비 `state_dict` 키·shape·dtype(L0), 같은 가중치에서의 logits·greedy 생성(L1) |
 | `tests/smoke_tokenizer.py` | special token id(pad 0 · bos 1 · eos 2), vocab 크기, round-trip, chat template, 언어별 압축률 |
-| `tests/smoke_train.py` | 원본과 현재 코드로 초소형 pretrain → SFT를 돌려 step별 loss가 완전히 같은지 |
+| `tests/smoke_train.py` | 원본과 현재 코드로 초소형 pretrain → SFT를 돌려 step별 loss가 완전히 같은지. 실행 위치와 무관한지, `--save_dir`가 반영되는지, `eval_llm.py`가 동작하는지, MPS에서 학습되는지 |
 
 ### 3. 초소형 학습과 추론 해 보기
 
 실제 한/영 학습 데이터는 Phase 4의 `data_pipeline/`에서 만듭니다. 그 전까지는 `tests/fixtures/`의 초소형 데이터로 학습 루프 전체를 돌려 볼 수 있습니다.
 
 ```bash
-cd trainer
-../.venv/bin/python train_pretrain.py --device cpu --num_workers 0 --hidden_size 64 --num_hidden_layers 2 \
-  --epochs 1 --batch_size 2 --max_seq_len 64 --log_interval 10 --data_path ../tests/fixtures/pretrain_tiny.jsonl
-../.venv/bin/python train_full_sft.py --device cpu --num_workers 0 --hidden_size 64 --num_hidden_layers 2 \
-  --epochs 1 --batch_size 2 --max_seq_len 128 --log_interval 2 --data_path ../tests/fixtures/sft_tiny.jsonl
-cd ..
+.venv/bin/python trainer/train_pretrain.py --device cpu --num_workers 0 --hidden_size 64 --num_hidden_layers 2 \
+  --epochs 1 --batch_size 2 --max_seq_len 64 --log_interval 10 --data_path tests/fixtures/pretrain_tiny.jsonl
+.venv/bin/python trainer/train_full_sft.py --device cpu --num_workers 0 --hidden_size 64 --num_hidden_layers 2 \
+  --epochs 1 --batch_size 2 --max_seq_len 128 --log_interval 2 --data_path tests/fixtures/sft_tiny.jsonl
 echo 0 | .venv/bin/python eval_llm.py --weight full_sft --hidden_size 64 --num_hidden_layers 2 --device cpu --max_new_tokens 16
 ```
 
-- 가중치는 `out/`에, 재개용 체크포인트는 `checkpoints/`에 저장됩니다. 두 폴더 모두 git에서 무시됩니다.
+- 어느 위치에서 실행하든 가중치는 저장소의 `out/`에, 재개용 체크포인트는 `checkpoints/`에 저장됩니다. 두 폴더 모두 git에서 무시됩니다.
 - 이 정도 학습량의 모델은 의미 있는 문장을 만들지 못합니다. 목적은 파이프라인이 끝까지 돌아가는지 확인하는 것입니다.
-- 현재 학습 스크립트는 `trainer/` 폴더 안에서 실행해야 합니다. 어느 위치에서든 실행되도록 Phase 1에서 고칩니다.
+- `--device`를 생략하면 cuda → mps → cpu 순서로 고릅니다.
+- Apple Silicon(MPS)에서는 bf16 autocast로 학습합니다. `--dtype float16`을 주면 bfloat16으로 바뀝니다. torch 2.6의 GradScaler가 MPS에서 동작하지 않기 때문입니다.
 
 ## 🧭 마이그레이션 로드맵
 
 | Phase | 내용 | 상태 |
 |---|---|---|
 | 0 | 실행 환경, 원본 기준선 태그(`upstream-7ba28a9`), CPU 스모크 테스트 | ✅ 완료 |
-| 1 | 경로를 cwd와 무관하게, `torch.amp` API로 교체, MPS 지원 | ⏳ 다음 |
-| 2 | 코어 트레이너 리팩토링: 전역 변수 제거, ML 로직과 인프라 분리, `--use_swanlab` | 예정 |
+| 1 | 경로를 cwd와 무관하게, `torch.amp` API로 교체, MPS 지원 (코어 4개 파일) | ✅ 완료 |
+| 2 | 코어 트레이너 리팩토링: 전역 변수 제거, ML 로직과 인프라 분리, `--use_swanlab` | ⏳ 다음 |
 | 3 | 모델 코드 가독화: shape 주석, 한 줄 연산 분리. **`state_dict` 키는 동결** | 예정 |
 | 4 | `data_pipeline/`: 한/영 데이터와 토크나이저(vocab 6400, ko:en = 7:3) | 예정 |
 | 5 | 심화 영역 정리: `trainer/advanced/`, `rl_dataset.py`, 언어 정리(로직 불변) | 예정 |

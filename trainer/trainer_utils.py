@@ -4,7 +4,8 @@
 import os
 import sys
 __package__ = "trainer"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))  # 저장소 루트: 기본 경로(model/, out/, checkpoints/, dataset/)의 기준
+sys.path.append(ROOT_DIR)
 import ast
 import operator
 import random
@@ -13,6 +14,7 @@ import math
 import numpy as np
 import torch
 import torch.distributed as dist
+from contextlib import nullcontext
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import Sampler
 from transformers import AutoTokenizer, AutoModel, AutoModelForSequenceClassification
@@ -43,14 +45,34 @@ def Logger(content):
         print(content)
 
 
+# ======== 디바이스 선택 (device) ========
+def default_device():
+    # 사용 가능한 가속기를 cuda → mps(Apple Silicon) → cpu 순서로 고른다
+    if torch.cuda.is_available(): return "cuda:0"
+    if torch.backends.mps.is_available(): return "mps"
+    return "cpu"
+
+
 # ======== 混合精度类型 ========
 def resolve_dtype(dtype, device):
+    if torch.device(device).type == "mps" and dtype == "float16":
+        # torch 2.6 의 GradScaler 는 MPS 에서 float64 변환으로 실패한다 → loss scaling 이 필요 없는 bfloat16 으로 대신한다
+        Logger("MPS 에서는 float16 + GradScaler 가 동작하지 않아 bfloat16 으로 바꿉니다")
+        return "bfloat16"
     if dtype != "bfloat16" or not torch.cuda.is_available() or torch.device(device).type != "cuda":
         return dtype
     if torch.cuda.is_bf16_supported(including_emulation=False):
         return dtype
     Logger(f"{torch.cuda.get_device_name(device)} 不原生支持 bfloat16，已回退为 float16")
     return "float16"
+
+
+# ======== AMP (autocast) ========
+def autocast_context(device, dtype):
+    # cuda · mps: forward 를 bf16/fp16 으로 계산하는 autocast, cpu: fp32 그대로 (스모크 테스트의 기준 경로)
+    device_type = torch.device(device).type
+    if device_type == "cpu": return nullcontext()
+    return torch.autocast(device_type=device_type, dtype=torch.bfloat16 if dtype == "bfloat16" else torch.float16)
 
 
 # ======== 学习率 ========
@@ -86,7 +108,7 @@ def setup_seed(seed: int):
 
 
 # ======== 断点保存与续训 ========
-def lm_checkpoint(lm_config, weight='full_sft', model=None, optimizer=None, epoch=0, step=0, wandb=None, save_dir='../checkpoints', **kwargs):
+def lm_checkpoint(lm_config, weight='full_sft', model=None, optimizer=None, epoch=0, step=0, wandb=None, save_dir=os.path.join(ROOT_DIR, 'checkpoints'), **kwargs):
     os.makedirs(save_dir, exist_ok=True)
     moe_path = '_moe' if lm_config.use_moe else ''
     resume_path = f'{save_dir}/{weight}_{lm_config.hidden_size}{moe_path}_resume.pth'
@@ -138,7 +160,7 @@ def lm_checkpoint(lm_config, weight='full_sft', model=None, optimizer=None, epoc
 
 
 # ======== 模型初始化 ========
-def init_model(lm_config, from_weight='pretrain', tokenizer_path='../model', save_dir='../out', device='cuda'):
+def init_model(lm_config, from_weight='pretrain', tokenizer_path=os.path.join(ROOT_DIR, 'model'), save_dir=os.path.join(ROOT_DIR, 'out'), device='cuda'):
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
     model = MiniMindForCausalLM(lm_config)
 
