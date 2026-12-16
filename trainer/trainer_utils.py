@@ -1,5 +1,5 @@
 """
-训练工具函数集合
+학습 공통 유틸리티 모음: 로깅 · DDP · AMP · 체크포인트 · 보상 계산 보조 함수
 """
 import os
 import sys
@@ -20,7 +20,7 @@ from torch.utils.data import Sampler
 from transformers import AutoTokenizer, AutoModel, AutoModelForSequenceClassification
 from model.model_minimind import MiniMindForCausalLM
 
-# ======== 模型参数量 ========
+# ======== 모델 파라미터 수 (parameters) ========
 def get_model_params(model, config):
     total = sum(p.numel() for p in model.parameters()) / 1e6
     n_routed = getattr(config, 'n_routed_experts', getattr(config, 'num_experts', 0))
@@ -34,12 +34,12 @@ def get_model_params(model, config):
     else: Logger(f'Model Params: {total:.2f}M')
 
 
-# ======== 主进程判断 ========
+# ======== 메인 프로세스 판별 (DDP rank 0) ========
 def is_main_process():
     return not dist.is_initialized() or dist.get_rank() == 0
 
 
-# ======== 日志 ========
+# ======== 로그 출력 (메인 프로세스만) ========
 def Logger(content):
     if is_main_process():
         print(content)
@@ -53,7 +53,7 @@ def default_device():
     return "cpu"
 
 
-# ======== 混合精度类型 ========
+# ======== 혼합 정밀도 dtype 결정 (mixed precision) ========
 def resolve_dtype(dtype, device):
     if torch.device(device).type == "mps" and dtype == "float16":
         # torch 2.6 의 GradScaler 는 MPS 에서 float64 변환으로 실패한다 → loss scaling 이 필요 없는 bfloat16 으로 대신한다
@@ -63,7 +63,7 @@ def resolve_dtype(dtype, device):
         return dtype
     if torch.cuda.is_bf16_supported(including_emulation=False):
         return dtype
-    Logger(f"{torch.cuda.get_device_name(device)} 不原生支持 bfloat16，已回退为 float16")
+    Logger(f"{torch.cuda.get_device_name(device)} 는 bfloat16 을 기본 지원하지 않아 float16 으로 바꿉니다")
     return "float16"
 
 
@@ -75,7 +75,7 @@ def autocast_context(device, dtype):
     return torch.autocast(device_type=device_type, dtype=torch.bfloat16 if dtype == "bfloat16" else torch.float16)
 
 
-# ======== 学习率 ========
+# ======== learning rate 스케줄 (선형 warmup + cosine, 최소 0.1배) ========
 def get_lr(current_step, total_steps, lr, warmup_ratio=0.0):
     warmup = max(1, int(warmup_ratio * total_steps)) if warmup_ratio > 0 else 0
     # Training loops pass one-based steps; step 0 is before the first update.
@@ -85,10 +85,10 @@ def get_lr(current_step, total_steps, lr, warmup_ratio=0.0):
     return lr * (0.1 + 0.45 * (1 + math.cos(angle)))
 
 
-# ======== 分布式初始化 ========
+# ======== 분산 학습(DDP) 초기화 ========
 def init_distributed_mode():
     if int(os.environ.get("RANK", -1)) == -1:
-        return 0  # 非DDP模式
+        return 0  # DDP 가 아닌 단일 프로세스 실행
 
     dist.init_process_group(backend="nccl")
     local_rank = int(os.environ["LOCAL_RANK"])
@@ -96,7 +96,7 @@ def init_distributed_mode():
     return local_rank
 
 
-# ======== 随机种子 ========
+# ======== 랜덤 seed 고정 ========
 def setup_seed(seed: int):
     random.seed(seed)
     np.random.seed(seed)
@@ -107,7 +107,7 @@ def setup_seed(seed: int):
     torch.backends.cudnn.benchmark = False
 
 
-# ======== 断点保存与续训 ========
+# ======== 체크포인트 저장 · 학습 재개 (resume) ========
 def lm_checkpoint(lm_config, weight='full_sft', model=None, optimizer=None, epoch=0, step=0, wandb=None, save_dir=os.path.join(ROOT_DIR, 'checkpoints'), **kwargs):
     os.makedirs(save_dir, exist_ok=True)
     moe_path = '_moe' if lm_config.use_moe else ''
@@ -147,19 +147,19 @@ def lm_checkpoint(lm_config, weight='full_sft', model=None, optimizer=None, epoc
         os.replace(resume_tmp, resume_path)
         del state_dict, resume_data
         torch.cuda.empty_cache()
-    else:  # 加载模式
+    else:  # 불러오기 모드 (model 을 넘기지 않았을 때)
         if os.path.exists(resume_path):
             ckp_data = torch.load(resume_path, map_location='cpu')
             saved_ws = ckp_data.get('world_size', 1)
             current_ws = dist.get_world_size() if dist.is_initialized() else 1
             if saved_ws != current_ws:
                 ckp_data['step'] = ckp_data['step'] * saved_ws // current_ws
-                Logger(f'GPU数量变化({saved_ws}→{current_ws})，step已自动转换为{ckp_data["step"]}')
+                Logger(f'GPU 수가 바뀜({saved_ws}→{current_ws}): step 을 {ckp_data["step"]} 로 자동 환산했습니다')
             return ckp_data
         return None
 
 
-# ======== 模型初始化 ========
+# ======== 모델 · 토크나이저 초기화 ========
 def init_model(lm_config, from_weight='pretrain', tokenizer_path=os.path.join(ROOT_DIR, 'model'), save_dir=os.path.join(ROOT_DIR, 'out'), device='cuda'):
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_path)
     model = MiniMindForCausalLM(lm_config)
@@ -176,7 +176,7 @@ def init_model(lm_config, from_weight='pretrain', tokenizer_path=os.path.join(RO
     return model.to(device), tokenizer
 
 
-# ======== 跳过批次采样器 ========
+# ======== 앞쪽 batch 를 건너뛰는 sampler (학습 재개용) ========
 class SkipBatchSampler(Sampler):
     def __init__(self, sampler, batch_size, skip_batches=0):
         self.sampler = sampler
@@ -203,7 +203,7 @@ class SkipBatchSampler(Sampler):
         return max(0, total_batches - self.skip_batches)
 
 
-# ======== 奖励模型 ========
+# ======== 보상 모델 (reward model) ========
 class LMForRewardModel:
     def __init__(self, model_path, device="cuda", dtype=torch.float16):
         self.tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
@@ -215,6 +215,7 @@ class LMForRewardModel:
     def get_score(self, messages, response):
         history_text = "\n".join([f"{m['role']}: {m['content']}" for m in messages[:-1]])
         last_query = messages[-1]['content'] if messages else ""
+        # 보상 모델에 들어가는 입력이라 아래 중국어 문장은 Phase 5(심화 영역 정리)에서 한/영으로 바꾼다
         message_context = f"{history_text}\n以上是对话历史。我的新问题是：\n{last_query}" if history_text else last_query
         eval_messages = [
             {"role": "user", "content": message_context},
@@ -224,13 +225,13 @@ class LMForRewardModel:
         return max(min(score, 3.0), -3.0)
 
 
-# ======== 数学表达式安全求值 ========
+# ======== 수식 안전 계산 (tool call 보상 · 도구 실행용) ========
 def safe_math_eval(expression):
-    """对模型生成的数学表达式求值：支持 + - * / // % **、math 白名单函数与 pi/e/tau 常量。"""
-    def pow_guard(base, exp):  # 幂运算统一走这里，拦截 9**9**9 / 10**99999 这类把进程算死的输入
-        if abs(exp) > 1e4 or (abs(base) > 1 and abs(exp) * math.log10(abs(base)) > 100): raise ValueError('幂运算结果过大')
+    """모델이 생성한 수식을 계산한다: + - * / // % ** 연산, math 화이트리스트 함수, pi/e/tau 상수를 지원한다."""
+    def pow_guard(base, exp):  # 거듭제곱은 모두 여기를 거친다: 9**9**9 · 10**99999 처럼 프로세스를 멈추게 하는 입력을 막는다
+        if abs(exp) > 1e4 or (abs(base) > 1 and abs(exp) * math.log10(abs(base)) > 100): raise ValueError('거듭제곱 결과가 너무 큼')
         return base ** exp
-    def resolve(node):  # 同时兼容 sqrt(4) 与 math.sqrt(4) 两种写法
+    def resolve(node):  # sqrt(4) 와 math.sqrt(4) 두 표기를 모두 지원한다
         if isinstance(node, ast.Name): return node.id
         if isinstance(node, ast.Attribute) and getattr(node.value, 'id', '') == 'math': return node.attr
     def walk(node):
@@ -240,21 +241,21 @@ def safe_math_eval(expression):
         if isinstance(node, ast.UnaryOp): return unary_ops[type(node.op)](walk(node.operand))
         if isinstance(node, ast.BinOp): return bin_ops[type(node.op)](walk(node.left), walk(node.right))
         if isinstance(node, ast.Call) and not node.keywords: return funcs[resolve(node.func)](*map(walk, node.args))
-        raise ValueError(f'不支持的表达式语法: {type(node).__name__}')
+        raise ValueError(f'지원하지 않는 수식 문법: {type(node).__name__}')
     consts = {'pi': math.pi, 'e': math.e, 'tau': math.tau}
     funcs = {'pow': pow_guard, **{n: getattr(math, n) for n in 'sqrt exp log log2 log10 sin cos tan asin acos atan atan2 sinh cosh tanh floor ceil trunc fabs fmod hypot gcd degrees radians'.split()}}
     bin_ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.FloorDiv: operator.floordiv, ast.Mod: operator.mod, ast.Pow: pow_guard}
     unary_ops = {ast.UAdd: operator.pos, ast.USub: operator.neg}
     chars = str.maketrans({'^': '**', '×': '*', '÷': '/', '−': '-', '²': '**2', '³': '**3', '（': '(', '）': ')'})
     expr = str(expression).translate(chars).strip()
-    if not expr or len(expr) > 512: raise ValueError('表达式为空或过长')
+    if not expr or len(expr) > 512: raise ValueError('수식이 비어 있거나 너무 김')
     try:
         return walk(ast.parse(expr, mode='eval').body)
     except (KeyError, SyntaxError, TypeError):
-        raise ValueError('不支持的表达式语法') from None
+        raise ValueError('지원하지 않는 수식 문법') from None
 
 
-# ======== 重复惩罚 ========
+# ======== 반복 패널티 (n-gram 반복 비율, 보상 감점용) ========
 def rep_penalty(text, n=3, cap=0.5):
     cjk = ("\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af"
            "\U00020000-\U0002ee5f\U0002f800-\U0002fa1f\U00030000-\U0003347f")

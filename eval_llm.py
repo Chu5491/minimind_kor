@@ -32,39 +32,39 @@ def init_model(args):
     return model.eval().to(args.device), tokenizer
 
 def main():
-    parser = argparse.ArgumentParser(description="MiniMind模型推理与对话")
-    parser.add_argument('--load_from', default=os.path.join(ROOT_DIR, 'model'), type=str, help="模型加载路径（model=原生torch权重，其他路径=transformers格式）")
-    parser.add_argument('--save_dir', default=os.path.join(ROOT_DIR, 'out'), type=str, help="模型权重目录")
-    parser.add_argument('--weight', default='full_sft', type=str, help="权重名称前缀（pretrain, full_sft, rlhf, reason, ppo_actor, grpo, spo）")
-    parser.add_argument('--lora_weight', default='None', type=str, help="LoRA权重名称（None表示不使用，可选：lora_identity, lora_medical）")
-    parser.add_argument('--lora_rank', default=16, type=int, help="LoRA rank，需与训练时一致（默认16）")
-    parser.add_argument('--hidden_size', default=768, type=int, help="隐藏层维度")
-    parser.add_argument('--num_hidden_layers', default=8, type=int, help="隐藏层数量")
-    parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="是否使用MoE架构（0=否，1=是）")
-    parser.add_argument('--inference_rope_scaling', default=False, action='store_true', help="启用RoPE位置编码外推（4倍，仅解决位置编码问题）")
-    parser.add_argument('--max_new_tokens', default=8192, type=int, help="最大生成长度（注意：并非模型实际长文本能力）")
-    parser.add_argument('--temperature', default=0.85, type=float, help="生成温度，控制随机性（0-1，越大越随机）")
-    parser.add_argument('--top_p', default=0.95, type=float, help="nucleus采样阈值（0-1）")
-    parser.add_argument('--open_thinking', default=0, type=int, help="是否开启自适应思考（0=否，1=是）")
-    parser.add_argument('--historys', default=0, type=int, help="携带历史对话轮数（需为偶数，0表示不携带历史）")
-    parser.add_argument('--show_speed', default=1, type=int, help="显示decode速度（tokens/s）")
-    parser.add_argument('--device', default=default_device(), type=str, help="运行设备")
+    parser = argparse.ArgumentParser(description="MiniMind 모델 추론과 대화")
+    parser.add_argument('--load_from', default=os.path.join(ROOT_DIR, 'model'), type=str, help="모델을 불러올 경로 (model 폴더=PyTorch 가중치, 그 밖의 경로=transformers 포맷)")
+    parser.add_argument('--save_dir', default=os.path.join(ROOT_DIR, 'out'), type=str, help="모델 가중치 폴더")
+    parser.add_argument('--weight', default='full_sft', type=str, help="가중치 이름 접두사 (pretrain, full_sft, rlhf, reason, ppo_actor, grpo, spo)")
+    parser.add_argument('--lora_weight', default='None', type=str, help="LoRA 가중치 이름 (None 이면 사용 안 함, 예: lora_identity, lora_medical)")
+    parser.add_argument('--lora_rank', default=16, type=int, help="LoRA rank, 학습 때와 같아야 함 (기본값 16)")
+    parser.add_argument('--hidden_size', default=768, type=int, help="hidden size (토큰 벡터 차원 D)")
+    parser.add_argument('--num_hidden_layers', default=8, type=int, help="트랜스포머 블록(layer) 수")
+    parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="MoE 구조 사용 여부 (0=아니오, 1=예)")
+    parser.add_argument('--inference_rope_scaling', default=False, action='store_true', help="RoPE 위치 인코딩 외삽(YaRN) 사용 (4배, 위치 인코딩 문제만 해결)")
+    parser.add_argument('--max_new_tokens', default=8192, type=int, help="최대 생성 토큰 수 (모델의 실제 긴 문맥 능력과는 별개)")
+    parser.add_argument('--temperature', default=0.85, type=float, help="생성 temperature: 무작위성 조절 (0-1, 클수록 무작위)")
+    parser.add_argument('--top_p', default=0.95, type=float, help="nucleus sampling(top-p) 임계값 (0-1)")
+    parser.add_argument('--open_thinking', default=0, type=int, help="적응형 thinking 사용 여부 (0=아니오, 1=예)")
+    parser.add_argument('--historys', default=0, type=int, help="함께 넣을 이전 대화 메시지 수 (짝수, 0 이면 이전 대화 없음)")
+    parser.add_argument('--show_speed', default=1, type=int, help="decode 속도(tokens/s) 표시")
+    parser.add_argument('--device', default=default_device(), type=str, help="실행 device (기본값: cuda → mps → cpu 순서로 자동 선택)")
     args = parser.parse_args()
     
     prompts = [
-        '你有什么特长？',
-        '为什么天空是蓝色的',
-        '请用Python写一个计算斐波那契数列的函数',
-        '解释一下"光合作用"的基本过程',
-        '如果明天下雨，我应该如何出门',
-        '比较一下猫和狗作为宠物的优缺点',
-        '解释什么是机器学习',
-        '推荐一些中国的美食'
+        '너는 무엇을 잘하니?',
+        '하늘은 왜 파란색이야?',
+        'Write a Python function that computes the Fibonacci sequence.',
+        '"광합성"의 기본 과정을 설명해 줘.',
+        'If it rains tomorrow, how should I get ready to go out?',
+        '반려동물로서 고양이와 강아지의 장단점을 비교해 줘.',
+        'Explain what machine learning is.',
+        '한국 음식을 몇 가지 추천해 줘.'
     ]
     
     conversation = []
     model, tokenizer = init_model(args)
-    input_mode = int(input('[0] 自动测试\n[1] 手动输入\n'))
+    input_mode = int(input('[0] 자동 테스트\n[1] 직접 입력\n'))
     streamer = TextStreamer(tokenizer, skip_prompt=True, skip_special_tokens=True)
     
     prompt_iter = prompts if input_mode == 0 else iter(lambda: input('💬: '), '')

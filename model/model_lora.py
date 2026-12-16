@@ -2,18 +2,18 @@ import torch
 from torch import optim, nn
 
 
-# 定义Lora网络结构
+# LoRA 모듈 정의: 원래 Linear 출력에 저랭크 보정값 B(A(x)) * scaling 을 더한다
 class LoRA(nn.Module):
     def __init__(self, in_features, out_features, rank, lora_alpha=None):
         super().__init__()
-        self.rank = rank  # LoRA的秩（rank），控制低秩矩阵的大小
+        self.rank = rank  # LoRA rank: 저랭크 행렬 A · B 의 크기를 정한다
         scaling = (rank if lora_alpha is None else lora_alpha) / rank
         self.register_buffer("scaling", torch.tensor(scaling, dtype=torch.float32))
-        self.A = nn.Linear(in_features, rank, bias=False)  # 低秩矩阵A
-        self.B = nn.Linear(rank, out_features, bias=False)  # 低秩矩阵B
-        # 矩阵A高斯初始化
+        self.A = nn.Linear(in_features, rank, bias=False)  # 저랭크 행렬 A: [in_features] → [rank]
+        self.B = nn.Linear(rank, out_features, bias=False)  # 저랭크 행렬 B: [rank] → [out_features]
+        # A 는 정규분포(가우시안)로 초기화
         self.A.weight.data.normal_(mean=0.0, std=0.02)
-        # 矩阵B全0初始化
+        # B 는 0 으로 초기화 → 학습 시작 시점에는 LoRA 출력이 0 이라 원래 모델과 같다
         self.B.weight.data.zero_()
 
     def forward(self, x):
@@ -27,7 +27,7 @@ def apply_lora(model, rank=16, lora_alpha=None):
             setattr(module, "lora", lora)
             original_forward = module.forward
 
-            # 显式绑定
+            # 기본 인자로 원래 forward 와 lora 를 바로 묶는다 (반복문 클로저의 지연 바인딩 방지)
             def forward_with_lora(x, layer1=original_forward, layer2=lora):
                 return layer1(x) + layer2(x)
 
