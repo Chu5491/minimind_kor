@@ -1,0 +1,8 @@
+{"conversations": [{"role": "user", "content": "토크나이저가 하는 일을 한 문장으로 설명해 줘."}, {"role": "assistant", "content": "토크나이저는 문장을 토큰으로 나누고 각 토큰을 정수 ID로 바꿔 모델에 넣을 수 있게 해 줍니다."}]}
+{"conversations": [{"role": "user", "content": "어텐션이 뭐야?"}, {"role": "assistant", "content": "어텐션은 각 토큰이 앞선 토큰들을 얼마나 참고할지 가중치를 계산해 정보를 모으는 방법입니다."}]}
+{"conversations": [{"role": "system", "content": "당신은 친절한 AI 조수입니다."}, {"role": "user", "content": "비 오는 날 할 만한 일을 추천해 줘."}, {"role": "assistant", "content": "따뜻한 차를 마시며 책을 읽거나, 집에서 간단한 요리를 해 보는 것을 추천합니다."}]}
+{"conversations": [{"role": "user", "content": "학습률이 너무 크면 어떻게 돼?"}, {"role": "assistant", "content": "손실이 줄지 않고 오히려 커지거나 발산할 수 있습니다. 보통 학습률을 낮추거나 warmup을 씁니다."}, {"role": "user", "content": "warmup은 뭐야?"}, {"role": "assistant", "content": "학습 초반에 학습률을 0에서 목표 값까지 천천히 올리는 방법입니다."}]}
+{"conversations": [{"role": "user", "content": "What does a tokenizer do?"}, {"role": "assistant", "content": "It splits text into tokens and maps each token to an integer id the model can read."}]}
+{"conversations": [{"role": "user", "content": "Give me a short tip for learning a new language."}, {"role": "assistant", "content": "Read a little every day and say new words out loud."}]}
+{"conversations": [{"role": "user", "content": "잔차 연결은 왜 필요해?"}, {"role": "assistant", "content": "층이 깊어져도 기울기가 잘 전달되도록 입력을 출력에 더해 주는 지름길 역할을 합니다."}]}
+{"conversations": [{"role": "user", "content": "고양이가 좋아하는 것을 세 가지 말해 줘."}, {"role": "assistant", "content": "햇볕이 드는 자리, 상자, 그리고 굴러가는 공을 좋아합니다."}]}

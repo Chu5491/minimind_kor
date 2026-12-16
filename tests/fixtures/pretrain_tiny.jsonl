@@ -1,0 +1,40 @@
+{"text": "언어 모델은 앞에 나온 토큰을 보고 다음 토큰을 예측하도록 학습한다."}
+{"text": "토크나이저는 문장을 작은 조각으로 나누고 각 조각에 정수 번호를 붙인다."}
+{"text": "임베딩 층은 정수 번호를 실수 벡터로 바꾸어 모델이 계산할 수 있게 한다."}
+{"text": "어텐션은 각 위치가 이전 위치들 중 어디를 얼마나 참고할지 가중치로 정한다."}
+{"text": "잔차 연결은 깊은 네트워크에서도 기울기가 잘 흐르도록 돕는다."}
+{"text": "학습률이 너무 크면 손실이 발산하고, 너무 작으면 학습이 느려진다."}
+{"text": "오늘 아침에는 비가 내려서 우산을 챙겨 집을 나섰다."}
+{"text": "도서관 창가 자리에 앉아 따뜻한 차를 마시며 책을 읽었다."}
+{"text": "고양이는 햇볕이 드는 자리를 좋아해서 하루 종일 창문 앞에 누워 있다."}
+{"text": "봄이 되면 공원 산책로를 따라 벚꽃이 피어난다."}
+{"text": "작은 모델이라도 데이터와 코드를 꼼꼼히 보면 많은 것을 배울 수 있다."}
+{"text": "한국어 문장은 조사와 어미가 붙어 단어의 형태가 자주 바뀐다."}
+{"text": "배치 크기를 키우면 한 번에 더 많은 예제를 보지만 메모리도 더 쓴다."}
+{"text": "체크포인트를 저장해 두면 학습이 중간에 멈춰도 이어서 진행할 수 있다."}
+{"text": "기차가 터널을 지나자 창밖으로 넓은 바다가 펼쳐졌다."}
+{"text": "할머니께서 끓여 주신 된장찌개는 언제 먹어도 맛있다."}
+{"text": "새로운 언어를 배울 때는 매일 조금씩 꾸준히 읽는 것이 중요하다."}
+{"text": "손실 값이 줄어든다는 것은 모델의 예측이 정답에 가까워진다는 뜻이다."}
+{"text": "위치 정보가 없으면 모델은 단어의 순서를 구분하지 못한다."}
+{"text": "정규화 층은 각 벡터의 크기를 일정하게 맞춰 학습을 안정시킨다."}
+{"text": "아이들이 운동장에서 공을 차며 즐겁게 뛰어놀았다."}
+{"text": "저녁 하늘이 붉게 물들자 사람들이 걸음을 멈추고 사진을 찍었다."}
+{"text": "시험 전날 밤에는 일찍 자는 편이 기억에 도움이 된다."}
+{"text": "강아지가 문 앞에서 꼬리를 흔들며 주인을 기다렸다."}
+{"text": "옵티마이저는 기울기를 보고 파라미터를 조금씩 고친다."}
+{"text": "같은 시드를 쓰면 같은 코드에서 같은 결과를 다시 얻을 수 있다."}
+{"text": "겨울에는 따뜻한 국물 요리가 더 맛있게 느껴진다."}
+{"text": "작은 실험을 여러 번 반복하면 큰 실험의 실수를 줄일 수 있다."}
+{"text": "A language model learns to predict the next token from the tokens before it."}
+{"text": "The tokenizer splits text into pieces and maps each piece to an integer id."}
+{"text": "Attention lets every position decide how much to look at earlier positions."}
+{"text": "Once upon a time, a little fox found a shiny stone near the river."}
+{"text": "The girl shared her red apple with a hungry bird in the garden."}
+{"text": "Gradient clipping keeps a single large update from breaking the training run."}
+{"text": "Every morning the old baker opened his shop before the sun came up."}
+{"text": "A residual connection adds the input of a block back to its output."}
+{"text": "The cat chased a ball of yarn until it rolled under the sofa."}
+{"text": "Small models are easier to read, run, and debug on a laptop."}
+{"text": "Tom built a paper boat and watched it float down the stream."}
+{"text": "A fixed random seed makes an experiment repeatable."}

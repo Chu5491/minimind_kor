@@ -4,3 +4,10 @@ __pycache__/
 out
 website/
 docs-minimind/
+
+# 로컬 환경 · 학습/변환 산출물 (커밋 금지)
+.venv/
+checkpoints/
+dataset/*.jsonl
+model_learn_tokenizer/
+minimind-3/

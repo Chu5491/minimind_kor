@@ -1,0 +1,13 @@
+{
+  "ko": [
+    "언어 모델은 앞에 나온 토큰들을 보고 다음에 올 토큰의 확률 분포를 계산한다. 학습 과정에서는 정답 토큰의 확률이 높아지도록 파라미터를 조금씩 고친다. 이 과정을 수많은 문장에 대해 반복하면 모델은 문법과 상식을 함께 익히게 된다.",
+    "어제는 친구와 함께 한강 공원에 가서 자전거를 탔다. 바람이 시원하게 불어서 오래 달려도 덥지 않았다. 돌아오는 길에는 편의점에 들러 라면을 먹고 집으로 왔다."
+  ],
+  "en": [
+    "A language model reads the tokens that came before and computes a probability distribution over the next token. During training, its parameters are nudged so that the correct token becomes more likely. Repeating this over many sentences teaches the model both grammar and common sense.",
+    "Once upon a time, a little rabbit lived near a big forest. Every day she looked for carrots and played with her friend, a small brown bird. One day they found a hidden garden full of flowers."
+  ],
+  "mixed": [
+    "PyTorch에서 nn.Embedding은 정수 ID를 벡터로 바꾼다. The output shape is [B, T, D], where B is the batch size and T is the sequence length. 이후 RMSNorm과 attention을 거쳐 logits [B, T, V]가 나온다."
+  ]
+}
