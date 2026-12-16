@@ -122,3 +122,8 @@ def main():
 
 if __name__ == '__main__':
     main()
+    # 목표 글자 수에서 멈춘 스트리밍 parquet 읽기는 arrow IO 스레드에서 미리 읽기(pre-buffer)가 계속 진행 중일 수 있고,
+    # 그러면 인터프리터 종료가 그 스레드를 끝없이 기다린다 (datasets 3.6 · pyarrow 25 · macOS 에서 1억 글자 실행 시 재현).
+    # 결과 파일과 manifest 는 main() 안에서 이미 닫혔으므로 출력만 비우고 프로세스를 바로 끝낸다.
+    sys.stdout.flush()
+    os._exit(0)
