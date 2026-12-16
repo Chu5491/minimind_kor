@@ -10,8 +10,8 @@ This is a fork of [jingyaogong/minimind](https://github.com/jingyaogong/minimind
 - **Restructure the code** so the training loop is not buried under infrastructure (DDP, AMP, logging, checkpoints).
 - Separate the beginner path from the advanced features, **without removing any original feature**.
 
-> 🚧 **Migration in progress. Phase 2 is done (see the [roadmap](#-migration-roadmap)).**
-> So far paths, AMP, MPS, weight-loading guards and the core trainer structure have changed; per-step training losses are still identical to upstream `7ba28a9`, as the smoke tests check.
+> 🚧 **Migration in progress. Phase 3 is done (see the [roadmap](#-migration-roadmap)).**
+> So far paths, AMP, MPS, weight-loading guards, the core trainer structure and the model code's comments and readability have changed; per-step training losses and model outputs are still identical to upstream `7ba28a9`, as the smoke tests check.
 > Comments, logs, help, error messages and eval/demo prompts in the code are now Korean. The strings the model reads during training are still Chinese: 5 SFT system prompts, the reward-model prompt and the agent-RL tool data. They change together with the Chinese tokenizer in Phases 4–5.
 
 ---
@@ -103,7 +103,7 @@ for t in model tokenizer train checkpoint; do .venv/bin/python tests/smoke_$t.py
 
 | Script | What it checks |
 |---|---|
-| `tests/smoke_model.py` | `state_dict` keys, shapes and dtypes against upstream `7ba28a9` (L0); logits and greedy generation with the same weights (L1) |
+| `tests/smoke_model.py` | `state_dict` keys, shapes and dtypes against upstream `7ba28a9` (L0); with the same weights: logits, greedy and sampled generation, the padding-mask path, training loss and MoE aux loss (L1); flash vs. manual attention, KV cache consistency, and strict loading into the Qwen3 architecture |
 | `tests/smoke_tokenizer.py` | special token ids (pad 0, bos 1, eos 2), vocab size, round-trip, chat template, chars per token by language |
 | `tests/smoke_train.py` | runs a tiny pretrain → SFT with the original and the current code and requires identical per-step losses; also checks that runs work from any directory, `--save_dir` is honoured, `eval_llm.py` works, and training runs on MPS |
 | `tests/smoke_checkpoint.py` | saving weights also writes a tokenizer-hash sidecar (`.json`); loading fails on mismatched keys or a different tokenizer; the original and the current code resume from each other's resume checkpoints with identical losses |
@@ -132,8 +132,8 @@ echo 0 | .venv/bin/python eval_llm.py --weight full_sft --hidden_size 64 --num_h
 | 0 | Environment, upstream baseline tag (`upstream-7ba28a9`), CPU smoke tests | ✅ done |
 | 1 | Paths independent of the working directory, `torch.amp` API, MPS support (4 core files) | ✅ done |
 | 2 | Core trainer refactor: no globals, ML logic separated from infra, `--use_swanlab` (the old `--use_wandb` still works), weight-loading guards (strict loading + tokenizer-hash sidecar) | ✅ done |
-| 3 | Readable model code: shape comments, one-liners split. **`state_dict` keys frozen** | ⏳ next |
-| 4 | `data_pipeline/`: Korean/English data and tokenizer (vocab 6400, ko:en = 7:3) | planned |
+| 3 | Readable model code: shape comments, one-liners split. **`state_dict` keys frozen** | ✅ done |
+| 4 | `data_pipeline/`: Korean/English data and tokenizer (vocab 6400, ko:en = 7:3) | ⏳ next |
 | 5 | Advanced area: `trainer/advanced/`, `rl_dataset.py`, language cleanup (logic unchanged) | planned |
 | 6 | Inference and demo strings, requirements split, `docs/` study material | planned |
 

@@ -10,8 +10,8 @@
 - 학습 루프가 인프라 코드(DDP, AMP, 로깅, 체크포인트)에 가려지지 않게 **구조를 나눕니다**.
 - 입문 핵심 경로와 심화 기능을 구분하되, **원본 기능은 하나도 삭제하지 않습니다**.
 
-> 🚧 **마이그레이션 진행 중입니다. 현재 Phase 2까지 끝났습니다(아래 [로드맵](#-마이그레이션-로드맵) 참고).**
-> 지금까지 실행 경로, AMP, MPS, 가중치 로딩 보호, 코어 트레이너 구조가 바뀌었습니다. 학습 결과(step별 loss)는 여전히 원본(upstream `7ba28a9`)과 같고, 스모크 테스트로 확인합니다.
+> 🚧 **마이그레이션 진행 중입니다. 현재 Phase 3까지 끝났습니다(아래 [로드맵](#-마이그레이션-로드맵) 참고).**
+> 지금까지 실행 경로, AMP, MPS, 가중치 로딩 보호, 코어 트레이너 구조, 모델 코드 주석과 가독성이 바뀌었습니다. 학습 결과(step별 loss)와 모델 출력은 여전히 원본(upstream `7ba28a9`)과 같고, 스모크 테스트로 확인합니다.
 > 코드의 주석, 로그, 도움말, 에러 메시지, 평가·데모 프롬프트는 모두 한국어로 바꿨습니다. 다만 학습 중 모델에 입력되는 문자열은 아직 중국어입니다. 해당 문자열은 SFT 시스템 프롬프트 5개, 보상 모델 프롬프트, agent RL 도구 데이터이며, 중국어 토크나이저와 함께 Phase 4·5에서 바꿉니다.
 
 ---
@@ -103,7 +103,7 @@ for t in model tokenizer train checkpoint; do .venv/bin/python tests/smoke_$t.py
 
 | 스크립트 | 확인하는 것 |
 |---|---|
-| `tests/smoke_model.py` | 원본 `7ba28a9` 대비 `state_dict` 키·shape·dtype(L0), 같은 가중치에서의 logits·greedy 생성(L1) |
+| `tests/smoke_model.py` | 원본 `7ba28a9` 대비 `state_dict` 키·shape·dtype(L0). 같은 가중치에서의 logits, greedy·샘플링 생성, padding mask 경로, 학습 loss·MoE aux loss(L1). flash와 수동 attention 경로가 같은지, KV cache 결과가 같은지, Qwen3 구조로 그대로 로드되는지 |
 | `tests/smoke_tokenizer.py` | special token id(pad 0 · bos 1 · eos 2), vocab 크기, round-trip, chat template, 언어별 압축률 |
 | `tests/smoke_train.py` | 원본과 현재 코드로 초소형 pretrain → SFT를 돌려 step별 loss가 완전히 같은지. 실행 위치와 무관한지, `--save_dir`가 반영되는지, `eval_llm.py`가 동작하는지, MPS에서 학습되는지 |
 | `tests/smoke_checkpoint.py` | 가중치를 저장할 때 토크나이저 해시 사이드카(`.json`)가 함께 기록되는지, key가 다르거나 토크나이저가 다른 가중치를 불러오면 실패하는지, 원본과 현재 코드가 서로의 재개용 체크포인트로 학습을 이어 갔을 때 loss가 같은지 |
@@ -132,8 +132,8 @@ echo 0 | .venv/bin/python eval_llm.py --weight full_sft --hidden_size 64 --num_h
 | 0 | 실행 환경, 원본 기준선 태그(`upstream-7ba28a9`), CPU 스모크 테스트 | ✅ 완료 |
 | 1 | 경로를 cwd와 무관하게, `torch.amp` API로 교체, MPS 지원 (코어 4개 파일) | ✅ 완료 |
 | 2 | 코어 트레이너 리팩토링: 전역 변수 제거, ML 로직과 인프라 분리, `--use_swanlab`(이전 이름 `--use_wandb`도 동작), 가중치 로딩 보호(strict 로딩 + 토크나이저 해시 사이드카) | ✅ 완료 |
-| 3 | 모델 코드 가독화: shape 주석, 한 줄 연산 분리. **`state_dict` 키는 동결** | ⏳ 다음 |
-| 4 | `data_pipeline/`: 한/영 데이터와 토크나이저(vocab 6400, ko:en = 7:3) | 예정 |
+| 3 | 모델 코드 가독화: shape 주석, 한 줄 연산 분리. **`state_dict` 키는 동결** | ✅ 완료 |
+| 4 | `data_pipeline/`: 한/영 데이터와 토크나이저(vocab 6400, ko:en = 7:3) | ⏳ 다음 |
 | 5 | 심화 영역 정리: `trainer/advanced/`, `rl_dataset.py`, 언어 정리(로직 불변) | 예정 |
 | 6 | 추론·데모 문자열, requirements 분리, `docs/` 스터디 문서 | 예정 |
 
