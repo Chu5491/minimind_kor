@@ -10,8 +10,8 @@ This is a fork of [jingyaogong/minimind](https://github.com/jingyaogong/minimind
 - **Restructure the code** so the training loop is not buried under infrastructure (DDP, AMP, logging, checkpoints).
 - Separate the beginner path from the advanced features, **without removing any original feature**.
 
-> 🚧 **Migration in progress. Phase 1 is done (see the [roadmap](#-migration-roadmap)).**
-> So far only paths, AMP and MPS have changed; training results are still identical to upstream `7ba28a9`, as the smoke tests check.
+> 🚧 **Migration in progress. Phase 2 is done (see the [roadmap](#-migration-roadmap)).**
+> So far paths, AMP, MPS, weight-loading guards and the core trainer structure have changed; per-step training losses are still identical to upstream `7ba28a9`, as the smoke tests check.
 > Comments, logs, help, error messages and eval/demo prompts in the code are now Korean. The strings the model reads during training are still Chinese: 5 SFT system prompts, the reward-model prompt and the agent-RL tool data. They change together with the Chinese tokenizer in Phases 4–5.
 
 ---
@@ -131,8 +131,8 @@ echo 0 | .venv/bin/python eval_llm.py --weight full_sft --hidden_size 64 --num_h
 |---|---|---|
 | 0 | Environment, upstream baseline tag (`upstream-7ba28a9`), CPU smoke tests | ✅ done |
 | 1 | Paths independent of the working directory, `torch.amp` API, MPS support (4 core files) | ✅ done |
-| 2 | Core trainer refactor: no globals, ML logic separated from infra, `--use_swanlab` | ⏳ next |
-| 3 | Readable model code: shape comments, one-liners split. **`state_dict` keys frozen** | planned |
+| 2 | Core trainer refactor: no globals, ML logic separated from infra, `--use_swanlab` (the old `--use_wandb` still works), weight-loading guards (strict loading + tokenizer-hash sidecar) | ✅ done |
+| 3 | Readable model code: shape comments, one-liners split. **`state_dict` keys frozen** | ⏳ next |
 | 4 | `data_pipeline/`: Korean/English data and tokenizer (vocab 6400, ko:en = 7:3) | planned |
 | 5 | Advanced area: `trainer/advanced/`, `rl_dataset.py`, language cleanup (logic unchanged) | planned |
 | 6 | Inference and demo strings, requirements split, `docs/` study material | planned |

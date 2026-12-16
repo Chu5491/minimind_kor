@@ -8,6 +8,8 @@ smoke_train.py — 학습 스모크 테스트 (CPU, fp32)
   3) custom_save_dir 다른 --save_dir 에 저장한 pretrain 가중치를 SFT 가 같은 --save_dir 에서 불러오는가
   4) eval_any_cwd    eval_llm.py 를 저장소 루트가 아닌 곳에서 실행해도 out/ 의 SFT 가중치로 생성까지 끝나는가
   5) mps_amp         (MPS 가 있을 때만) bf16 autocast, float16 → bfloat16 대체, MPS 에서 초소형 pretrain 의 loss 가 유한한가
+  6) no_globals      코어 트레이너의 train_epoch 가 args · model · optimizer 같은 전역 변수를 읽지 않는가 (모두 인자로 받는가)
+  7) swanlab_flag    --use_swanlab / --swanlab_project 와 이전 이름 --use_wandb / --wandb_project 가 같은 설정으로 읽히는가
 (임시 폴더 안에서만 실행하므로 저장소의 out/ · checkpoints/ 는 건드리지 않는다)
 
 실행: .venv/bin/python tests/smoke_train.py
@@ -19,6 +21,7 @@ import math
 import shutil
 import subprocess
 import tempfile
+import importlib.util
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 BASE_REV = '7ba28a9718f71705aa2201ac687aab55a0fa660e'  # upstream 기준선 (tag: upstream-7ba28a9)
@@ -132,7 +135,38 @@ def mps_amp():
             print(f'[mps_amp] --device mps --dtype {dtype}: {len(losses)} step, 마지막 loss {losses[-1]:.4f}')
 
 
-CASES = [loss_equal, any_cwd, custom_save_dir, eval_any_cwd, mps_amp]
+CORE_TRAINERS = ('train_pretrain', 'train_full_sft')
+
+
+def load_trainer(name):
+    # 트레이너 파일을 모듈로 불러온다 (__main__ 블록은 실행되지 않는다)
+    spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, 'trainer', f'{name}.py'))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def no_globals():
+    # co_names 에는 함수가 읽는 전역 이름(과 속성 이름)이 들어 있다. 인자로 받은 이름은 co_varnames 쪽에 있다
+    banned = {'args', 'model', 'optimizer', 'scaler', 'autocast_ctx', 'lm_config', 'wandb'}
+    for name in CORE_TRAINERS:
+        used = banned & set(load_trainer(name).train_epoch.__code__.co_names)
+        assert not used, f'{name}.train_epoch 가 전역 변수를 읽음: {sorted(used)}'
+    print(f'[no_globals] {", ".join(CORE_TRAINERS)}: train_epoch 가 전역 {sorted(banned)} 를 읽지 않음')
+
+
+def swanlab_flag():
+    for name in CORE_TRAINERS:
+        parse_args = load_trainer(name).parse_args
+        default = parse_args([])
+        new = parse_args(['--use_swanlab', '--swanlab_project', 'p'])
+        old = parse_args(['--use_wandb', '--wandb_project', 'p'])
+        assert default.use_swanlab is False, f'{name}: 기본값이 꺼져 있지 않음'
+        assert (new.use_swanlab, new.swanlab_project) == (old.use_swanlab, old.swanlab_project) == (True, 'p'), f'{name}: 플래그 별칭 불일치'
+    print(f'[swanlab_flag] {", ".join(CORE_TRAINERS)}: --use_swanlab 과 --use_wandb(이전 이름)가 같은 설정')
+
+
+CASES = [loss_equal, any_cwd, custom_save_dir, eval_any_cwd, mps_amp, no_globals, swanlab_flag]
 
 if __name__ == '__main__':
     failed = []

@@ -13,12 +13,13 @@ import operator
 import random
 import re
 import math
+import time
 import numpy as np
 import torch
 import torch.distributed as dist
 from contextlib import nullcontext
 from torch.nn.parallel import DistributedDataParallel
-from torch.utils.data import Sampler
+from torch.utils.data import Sampler, DataLoader
 from transformers import AutoTokenizer, AutoModel, AutoModelForSequenceClassification
 from model.model_minimind import MiniMindForCausalLM
 
@@ -239,6 +240,56 @@ class SkipBatchSampler(Sampler):
     def __len__(self):
         total_batches = (len(self.sampler) + self.batch_size - 1) // self.batch_size
         return max(0, total_batches - self.skip_batches)
+
+
+# ======== epoch 마다 DataLoader 만들기 ========
+def epoch_loader(train_ds, train_sampler, args, epoch, skip):
+    # epoch 마다 seed 를 다시 고정해 데이터 순서를 재현 가능하게 섞고, 학습 재개 시 앞쪽 skip 개 batch 를 건너뛴다
+    train_sampler and train_sampler.set_epoch(epoch)
+    setup_seed(args.seed + epoch); indices = torch.randperm(len(train_ds)).tolist()
+    batch_sampler = SkipBatchSampler(train_sampler or indices, args.batch_size, skip)
+    return DataLoader(train_ds, batch_sampler=batch_sampler, num_workers=args.num_workers, pin_memory=(torch.device(args.device).type == 'cuda'))
+
+
+# ======== 체크포인트에서 학습 상태 복원 ========
+def restore_training_state(ckp_data, model, optimizer, scaler):
+    # 재개용 체크포인트가 있으면 model · optimizer · scaler 상태를 되돌리고 (start_epoch, start_step) 을 돌려준다
+    if not ckp_data:
+        return 0, 0
+    model.load_state_dict(ckp_data['model'])
+    optimizer.load_state_dict(ckp_data['optimizer'])
+    if ckp_data.get('scaler'): scaler.load_state_dict(ckp_data['scaler'])
+    return ckp_data['epoch'], ckp_data.get('step', 0)
+
+
+# ======== torch.compile 과 DDP 래핑 ========
+def wrap_model(model, use_compile, local_rank):
+    if use_compile == 1:
+        model = torch.compile(model)
+        Logger('torch.compile enabled')
+    if dist.is_initialized():
+        model = DistributedDataParallel(model, device_ids=[local_rank])
+    return model
+
+
+# ======== 실험 기록 (swanlab) ========
+def init_tracker(args, ckp_data, run_name):
+    # --use_swanlab 일 때 메인 프로세스에서만 swanlab run 을 연다. 학습 재개 시에는 체크포인트에 적힌 run id 로 이어 쓴다
+    if not (args.use_swanlab and is_main_process()):
+        return None
+    import swanlab
+    run_id = ckp_data.get('wandb_id') if ckp_data else None  # 재개 체크포인트 형식(L2)을 지키려고 key 이름은 그대로 둔다
+    swanlab.init(project=args.swanlab_project, name=run_name, id=run_id, resume='must' if run_id else None)
+    return swanlab
+
+
+# ======== 학습 진행 로그 ========
+def log_progress(epoch, epochs, step, iters, start_step, start_time, loss, aux_loss, lr, tracker=None):
+    # loss 는 gradient accumulation 으로 나누기 전의 값. logits_loss = loss - aux_loss(MoE 보조 loss)
+    logits_loss = loss - aux_loss
+    eta_min = (time.time() - start_time) / max(step - start_step, 1) * (iters - step) // 60
+    Logger(f'Epoch:[{epoch + 1}/{epochs}]({step}/{iters}), loss: {loss:.4f}, logits_loss: {logits_loss:.4f}, aux_loss: {aux_loss:.4f}, lr: {lr:.8f}, epoch_time: {eta_min:.1f}min')
+    if tracker: tracker.log({"loss": loss, "logits_loss": logits_loss, "aux_loss": aux_loss, "learning_rate": lr, "epoch_time": eta_min})
 
 
 # ======== 보상 모델 (reward model) ========

@@ -1,3 +1,13 @@
+"""
+train_pretrain.py — 사전학습(pretrain): 다음 토큰 예측(next-token prediction)으로 언어 자체를 배운다.
+
+데이터 흐름: jsonl {"text": ...} → PretrainDataset → input_ids [B, T], labels [B, T]
+           → MiniMindForCausalLM → logits [B, T, V] → 한 칸 밀린(shifted) cross-entropy loss
+이 파일에는 학습 원리(① 순전파 → ② loss → ③ 역전파 → ④ optimizer step)만 남기고,
+DDP · AMP · 로그 · 체크포인트 같은 인프라는 trainer/trainer_utils.py 에 둔다.
+
+실행 예: python trainer/train_pretrain.py --help
+"""
 import os
 import sys
 
@@ -11,31 +21,36 @@ import warnings
 import torch
 import torch.distributed as dist
 from torch import optim, nn
-from torch.nn.parallel import DistributedDataParallel
-from torch.utils.data import DataLoader, DistributedSampler
+from torch.utils.data import DistributedSampler
 from model.model_minimind import MiniMindConfig
 from dataset.lm_dataset import PretrainDataset
-from trainer.trainer_utils import get_lr, Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, init_model, SkipBatchSampler, resolve_dtype, ROOT_DIR, default_device, autocast_context, save_weights
+from trainer.trainer_utils import get_lr, Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, init_model, resolve_dtype, ROOT_DIR, default_device, autocast_context, save_weights
+from trainer.trainer_utils import epoch_loader, restore_training_state, wrap_model, init_tracker, log_progress
 
 warnings.filterwarnings('ignore')
 
 
-def train_epoch(epoch, loader, iters, start_step=0, wandb=None):
+def train_epoch(model, loader, optimizer, scaler, autocast_ctx, lm_config, args, epoch, iters, start_step=0, tracker=None):
+    # epoch 하나를 학습한다. 필요한 것은 모두 인자로 받는다 (전역 변수 없음)
     start_time = time.time()
     for step, (input_ids, labels) in enumerate(loader, start=start_step + 1):
-        input_ids = input_ids.to(args.device)
-        labels = labels.to(args.device)
+        input_ids = input_ids.to(args.device)  # [B, T] 토큰 ID
+        labels = labels.to(args.device)        # [B, T] 정답 토큰 ID (padding 은 -100 이라 loss 에서 빠진다)
         lr = get_lr(epoch * iters + step, args.epochs * iters, args.learning_rate, args.warmup_ratio)
         for param_group in optimizer.param_groups:
             param_group['lr'] = lr
 
         with autocast_ctx:
+            # ① 순전파 (forward): input_ids [B, T] → logits [B, T, V]
             res = model(input_ids, labels=labels)
+            # ② loss: 모델 안에서 logits[:, :-1] 과 labels[:, 1:] 로 한 칸 밀어 계산한 cross-entropy + MoE 보조 loss
             loss = res.loss + res.aux_loss
-            loss = loss / args.accumulation_steps
+            loss = loss / args.accumulation_steps  # gradient accumulation: 여러 step 의 gradient 를 평균 내려고 나눈다
 
+        # ③ 역전파 (backward): loss 를 각 파라미터로 미분해 .grad 에 더한다 (scaler 는 float16 일 때만 loss 를 키운다)
         scaler.scale(loss).backward()
 
+        # ④ optimizer step: accumulation_steps 마다 gradient 를 자르고(clip) 파라미터를 갱신한 뒤 .grad 를 비운다
         if step % args.accumulation_steps == 0 or step == iters:
             scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(model.parameters(), args.grad_clip)
@@ -45,26 +60,23 @@ def train_epoch(epoch, loader, iters, start_step=0, wandb=None):
 
             optimizer.zero_grad(set_to_none=True)
 
+        # ---- 여기부터는 인프라: 로그 · 저장 ----
         if step % args.log_interval == 0 or step == iters:
-            spend_time = time.time() - start_time
-            current_loss = loss.item() * args.accumulation_steps
-            current_aux_loss = res.aux_loss.item() if res.aux_loss is not None else 0.0
-            current_logits_loss = current_loss - current_aux_loss
-            current_lr = optimizer.param_groups[-1]['lr']
-            eta_min = spend_time / max(step - start_step, 1) * (iters - step) // 60
-            Logger(f'Epoch:[{epoch + 1}/{args.epochs}]({step}/{iters}), loss: {current_loss:.4f}, logits_loss: {current_logits_loss:.4f}, aux_loss: {current_aux_loss:.4f}, lr: {current_lr:.8f}, epoch_time: {eta_min:.1f}min')
-            if wandb: wandb.log({"loss": current_loss, "logits_loss": current_logits_loss, "aux_loss": current_aux_loss, "learning_rate": current_lr, "epoch_time": eta_min})
+            log_progress(epoch, args.epochs, step, iters, start_step, start_time,
+                         loss=loss.item() * args.accumulation_steps,
+                         aux_loss=res.aux_loss.item() if res.aux_loss is not None else 0.0,
+                         lr=optimizer.param_groups[-1]['lr'], tracker=tracker)
 
         if (step % args.save_interval == 0 or step == iters) and is_main_process():
             model.eval()
             save_weights(model, lm_config, args.save_dir, args.save_weight)  # 추론용 fp16 가중치 + 토크나이저 사이드카(.json)
-            lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer, scaler=scaler, epoch=epoch, step=step, wandb=wandb)
+            lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer, scaler=scaler, epoch=epoch, step=step, wandb=tracker)  # 재개용 전체 상태
             model.train()
 
         del input_ids, labels, res, loss
 
 
-if __name__ == "__main__":
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="MiniMind Pretraining")
     parser.add_argument("--save_dir", type=str, default=os.path.join(ROOT_DIR, "out"), help="모델 가중치 저장 폴더")
     parser.add_argument('--save_weight', default='pretrain', type=str, help="저장할 가중치 파일 이름의 접두사")
@@ -87,10 +99,14 @@ if __name__ == "__main__":
     parser.add_argument("--data_path", type=str, default=os.path.join(ROOT_DIR, "dataset", "pretrain_t2t_mini.jsonl"), help="사전학습(pretrain) 데이터 경로")
     parser.add_argument('--from_weight', default='none', type=str, help="이어서 학습할 가중치 이름 (none 이면 처음부터 학습)")
     parser.add_argument('--from_resume', default=0, type=int, choices=[0, 1], help="체크포인트를 자동으로 찾아 학습 재개 (0=아니오, 1=예)")
-    parser.add_argument("--use_wandb", action="store_true", help="실험 기록 사용 여부 (실제 백엔드는 swanlab)")
-    parser.add_argument("--wandb_project", type=str, default="MiniMind-Pretrain", help="wandb(swanlab) 프로젝트 이름")
+    parser.add_argument("--use_swanlab", "--use_wandb", dest="use_swanlab", action="store_true", help="swanlab 실험 기록 사용 여부 (--use_wandb 는 이전 이름)")
+    parser.add_argument("--swanlab_project", "--wandb_project", dest="swanlab_project", type=str, default="MiniMind-Pretrain", help="swanlab 프로젝트 이름 (--wandb_project 는 이전 이름)")
     parser.add_argument("--use_compile", default=0, type=int, choices=[0, 1], help="torch.compile 가속 사용 여부 (0=아니오, 1=예)")
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+if __name__ == "__main__":
+    args = parse_args()
 
     # ========== 1. 실행 환경(DDP)과 랜덤 seed 초기화 ==========
     local_rank = init_distributed_mode()
@@ -106,14 +122,8 @@ if __name__ == "__main__":
     args.dtype = resolve_dtype(args.dtype, args.device)
     autocast_ctx = autocast_context(args.device, args.dtype)
     
-    # ========== 4. 실험 기록(wandb/swanlab) 설정 ==========
-    wandb = None
-    if args.use_wandb and is_main_process():
-        import swanlab as wandb
-        wandb_id = ckp_data.get('wandb_id') if ckp_data else None
-        resume = 'must' if wandb_id else None
-        wandb_run_name = f"MiniMind-Pretrain-Epoch-{args.epochs}-BatchSize-{args.batch_size}-LearningRate-{args.learning_rate}"
-        wandb.init(project=args.wandb_project, name=wandb_run_name, id=wandb_id, resume=resume)
+    # ========== 4. 실험 기록(swanlab) 설정 ==========
+    tracker = init_tracker(args, ckp_data, run_name=f"MiniMind-Pretrain-Epoch-{args.epochs}-BatchSize-{args.batch_size}-LearningRate-{args.learning_rate}")
     
     # ========== 5. 모델 · 데이터 · optimizer 정의 ==========
     model, tokenizer = init_model(lm_config, args.from_weight, save_dir=args.save_dir, device=args.device)
@@ -123,33 +133,18 @@ if __name__ == "__main__":
     optimizer = optim.AdamW(model.parameters(), lr=args.learning_rate)
     
     # ========== 6. 체크포인트에서 학습 상태 복원 ==========
-    start_epoch, start_step = 0, 0
-    if ckp_data:
-        model.load_state_dict(ckp_data['model'])
-        optimizer.load_state_dict(ckp_data['optimizer'])
-        if ckp_data.get('scaler'): scaler.load_state_dict(ckp_data['scaler'])
-        start_epoch = ckp_data['epoch']
-        start_step = ckp_data.get('step', 0)
+    start_epoch, start_step = restore_training_state(ckp_data, model, optimizer, scaler)
     
     # ========== 7. torch.compile 과 DDP 래핑 ==========
-    if args.use_compile == 1:
-        model = torch.compile(model)
-        Logger('torch.compile enabled')
-    if dist.is_initialized():
-        model = DistributedDataParallel(model, device_ids=[local_rank])
+    model = wrap_model(model, args.use_compile, local_rank)
     
     # ========== 8. 학습 시작 ==========
     for epoch in range(start_epoch, args.epochs):
-        train_sampler and train_sampler.set_epoch(epoch)
-        setup_seed(args.seed + epoch); indices = torch.randperm(len(train_ds)).tolist()
         skip = start_step if (epoch == start_epoch and start_step > 0) else 0
-        batch_sampler = SkipBatchSampler(train_sampler or indices, args.batch_size, skip)
-        loader = DataLoader(train_ds, batch_sampler=batch_sampler, num_workers=args.num_workers, pin_memory=(torch.device(args.device).type == 'cuda'))
-        if skip > 0: 
+        loader = epoch_loader(train_ds, train_sampler, args, epoch, skip)
+        if skip > 0:
             Logger(f'Epoch [{epoch + 1}/{args.epochs}]: 앞의 {start_step} step 을 건너뛰고 step {start_step + 1} 부터 시작')
-            train_epoch(epoch, loader, len(loader) + skip, start_step, wandb)
-        else:
-            train_epoch(epoch, loader, len(loader), 0, wandb)
+        train_epoch(model, loader, optimizer, scaler, autocast_ctx, lm_config, args, epoch, iters=len(loader) + skip, start_step=skip, tracker=tracker)
     
     # ========== 9. 분산 프로세스 정리 ==========
     if dist.is_initialized():
