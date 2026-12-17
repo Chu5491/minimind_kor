@@ -12,7 +12,7 @@ This is a fork of [jingyaogong/minimind](https://github.com/jingyaogong/minimind
 
 > 🚧 **Migration in progress. Phase 3 is done (see the [roadmap](#-migration-roadmap)).**
 > So far paths, AMP, MPS, weight-loading guards, the core trainer structure and the model code's comments and readability have changed; per-step training losses and model outputs are still identical to upstream `7ba28a9`, as the smoke tests check.
-> Comments, logs, help, error messages and eval/demo prompts in the code are now Korean. The strings the model reads during training are still Chinese: 5 SFT system prompts, the reward-model prompt and the agent-RL tool data. They change in Phases 4–5. The tokenizer itself is already the Korean/English one.
+> Comments, logs, help, error messages and eval/demo prompts in the code are now Korean. The tokenizer and the SFT system prompts are Korean/English too. Of the strings the model reads during training, the reward-model prompt and the agent-RL tool data are still Chinese; they change in Phase 5.
 
 ---
 
@@ -98,7 +98,7 @@ uv pip install --python .venv/bin/python torch==2.6.0 transformers==4.57.6 datas
 ### 2. Smoke tests (CPU, fp32)
 
 ```bash
-for t in model tokenizer train checkpoint pipeline; do .venv/bin/python tests/smoke_$t.py || break; done
+for t in model tokenizer train checkpoint pipeline data; do .venv/bin/python tests/smoke_$t.py || break; done
 ```
 
 | Script | What it checks |
@@ -108,10 +108,11 @@ for t in model tokenizer train checkpoint pipeline; do .venv/bin/python tests/sm
 | `tests/smoke_train.py` | runs a tiny pretrain → SFT with the original and the current code and requires identical per-step losses; also checks that runs work from any directory, `--save_dir` is honoured, `eval_llm.py` works, and training runs on MPS |
 | `tests/smoke_checkpoint.py` | saving weights also writes a tokenizer-hash sidecar (`.json`); loading fails on mismatched keys or a different tokenizer; the original and the current code resume from each other's resume checkpoints with identical losses |
 | `tests/smoke_pipeline.py` | (offline) data cleaning (NFC, whitespace, Hangul ratio, paragraph-boundary chunking), duplicate and short-document removal, Alpaca → conversation conversion, and that `PretrainDataset` / `SFTDataset` read the produced lines as they are |
+| `tests/smoke_data.py` | no Chinese characters in the SFT system prompts (5 Korean, 5 English), and the core trainers' default data paths point at the corpora in `manifest.json`. When the corpora exist: their sha256 matches the manifest, and at least 97% of samples fit in the default `max_seq_len` |
 
 ### 3. Try a tiny training run and inference
 
-The real Korean/English training data will come from `data_pipeline/` in Phase 4. Until then, the tiny data in `tests/fixtures/` runs the whole training loop end to end.
+Without downloading any real data, the tiny data in `tests/fixtures/` runs the whole training loop end to end.
 
 ```bash
 .venv/bin/python trainer/train_pretrain.py --device cpu --num_workers 0 --hidden_size 64 --num_hidden_layers 2 \
@@ -162,6 +163,19 @@ The tokenizer is trained on that pretraining corpus. The same corpus gives the s
 
 - A new tokenizer changes which token each embedding row stands for, so weights trained with a different tokenizer are refused (checked through the tokenizer hash in the sidecar).
 
+### 5. Train on the Korean/English data
+
+The core trainers default to the corpora built above.
+
+```bash
+.venv/bin/python trainer/train_pretrain.py   # dataset/pretrain_ko_en.jsonl, max_seq_len 384 → out/pretrain_768.pth
+.venv/bin/python trainer/train_full_sft.py   # dataset/sft_ko_en.jsonl, max_seq_len 768, starts from out/pretrain_768.pth → out/full_sft_768.pth
+.venv/bin/python eval_llm.py --weight full_sft
+```
+
+- The default `max_seq_len` values were measured on the whole corpora with the new tokenizer. Pretraining averages 201 tokens and 98.8% of samples fit in 384. SFT averages 279 tokens and 98.6% fit in 768.
+- Every sample is padded to `max_seq_len`, so a larger value costs proportionally more compute per step.
+
 ## 🧭 Migration roadmap
 
 | Phase | Work | Status |
@@ -170,11 +184,11 @@ The tokenizer is trained on that pretraining corpus. The same corpus gives the s
 | 1 | Paths independent of the working directory, `torch.amp` API, MPS support (4 core files) | ✅ done |
 | 2 | Core trainer refactor: no globals, ML logic separated from infra, `--use_swanlab` (the old `--use_wandb` still works), weight-loading guards (strict loading + tokenizer-hash sidecar) | ✅ done |
 | 3 | Readable model code: shape comments, one-liners split. **`state_dict` keys frozen** | ✅ done |
-| 4 | `data_pipeline/`: Korean/English data and tokenizer (vocab 6400, ko:en = 7:3) | ⏳ next |
-| 5 | Advanced area: `trainer/advanced/`, `rl_dataset.py`, language cleanup (logic unchanged) | planned |
+| 4 | `data_pipeline/`: Korean/English data and tokenizer (vocab 6400, ko:en = 7:3), SFT system prompts, core trainer defaults | ✅ done |
+| 5 | Advanced area: `trainer/advanced/`, `rl_dataset.py`, language cleanup (logic unchanged) | ⏳ next |
 | 6 | Inference and demo strings, requirements split, `docs/` study material | planned |
 
-Phases 1–3 keep the original tokenizer, so tests can prove the results still match upstream. The language switch (Phase 4) comes after that.
+Phases 1–3 kept the original tokenizer, so tests proved the results still matched upstream. The language switch came after that, in Phase 4. The tests now put the new tokenizer into the upstream copy too and compare the training code only.
 
 ### Confirmed design decisions
 
@@ -184,7 +198,7 @@ Each decision is applied in its phase of the roadmap above; some are not applied
 |---|---|
 | Checkpoint compatibility | Keys and shapes (L0), numerics (L1) and the resume format (L2) are frozen. Weight loading fails on mismatched keys. The tokenizer hash is recorded in a sidecar file |
 | Tokenizer | vocab stays 6400; training data ko:en = 7:3. The original tokenizer is kept in `model/tokenizer_zh_original/` for comparison |
-| Training data (planned) | Pretraining: Korean and English Wikipedia + TinyStories. SFT: the KoAlpaca family. Rebuilt with simple Hugging Face `datasets` scripts |
+| Training data | Pretraining: Korean and English Wikipedia + TinyStories. SFT: KoAlpaca-v1.1a + alpaca-cleaned. Rebuilt with simple Hugging Face `datasets` scripts |
 | Comment and log language | Korean, with ML terms and tensor shapes in English |
 | Advanced trainers | Moved, language cleaned up and imports fixed; logic unchanged |
 | Upstream | Independent fork. The original Chinese README is in git history (tag `upstream-7ba28a9`) |

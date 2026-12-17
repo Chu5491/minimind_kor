@@ -10,14 +10,12 @@ def pre_processing_chat(conversations, add_system_ratio=0.2):
     # tool use 데이터는 가공하지 않고 그대로 둔다
     if any(conv.get('tools') for conv in conversations): return conversations
 
-    # 학습 입력 데이터라서 아래 중국어 프롬프트 5개는 Phase 4(한/영 데이터 교체)에서 바꾼다.
-    # 지금 바꾸면 원본(7ba28a9) 대비 SFT loss 비교 테스트(tests/smoke_train.py)가 깨진다.
     SYSTEM_PROMPTS = [
-        "你是一个知识丰富的AI，尽力为用户提供准确的信息。",
-        "你是minimind，一个小巧但有用的语言模型。",
-        "你是一个专业的AI助手，请提供有价值的回答。",
-        "你是minimind，请尽力帮助用户解决问题。",
-        "你是一个可靠的AI，请给出准确的回答。",
+        "당신은 지식이 풍부한 AI입니다. 사용자에게 정확한 정보를 주기 위해 최선을 다하세요.",
+        "당신은 minimind, 작지만 쓸모 있는 언어 모델입니다.",
+        "당신은 전문적인 AI 조수입니다. 가치 있는 답변을 해 주세요.",
+        "당신은 minimind입니다. 사용자의 문제 해결을 최선을 다해 도와주세요.",
+        "당신은 믿을 수 있는 AI입니다. 정확한 답변을 해 주세요.",
         "You are a helpful AI assistant.",
         "You are minimind, a lightweight intelligent assistant.",
         "You are a friendly chatbot. Please answer the user's questions carefully.",

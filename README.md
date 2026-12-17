@@ -12,7 +12,7 @@
 
 > 🚧 **마이그레이션 진행 중입니다. 현재 Phase 3까지 끝났습니다(아래 [로드맵](#-마이그레이션-로드맵) 참고).**
 > 지금까지 실행 경로, AMP, MPS, 가중치 로딩 보호, 코어 트레이너 구조, 모델 코드 주석과 가독성이 바뀌었습니다. 학습 결과(step별 loss)와 모델 출력은 여전히 원본(upstream `7ba28a9`)과 같고, 스모크 테스트로 확인합니다.
-> 코드의 주석, 로그, 도움말, 에러 메시지, 평가·데모 프롬프트는 모두 한국어로 바꿨습니다. 다만 학습 중 모델에 입력되는 문자열은 아직 중국어입니다. 해당 문자열은 SFT 시스템 프롬프트 5개, 보상 모델 프롬프트, agent RL 도구 데이터이며, Phase 4·5에서 바꿉니다. 토크나이저는 이미 한/영 토크나이저로 바꿨습니다.
+> 코드의 주석, 로그, 도움말, 에러 메시지, 평가·데모 프롬프트는 모두 한국어로 바꿨습니다. 토크나이저와 SFT 시스템 프롬프트도 한/영으로 바꿨습니다. 학습 중 모델에 입력되는 문자열 가운데 보상 모델 프롬프트와 agent RL 도구 데이터는 아직 중국어이며, Phase 5에서 바꿉니다.
 
 ---
 
@@ -98,7 +98,7 @@ uv pip install --python .venv/bin/python torch==2.6.0 transformers==4.57.6 datas
 ### 2. 스모크 테스트 (CPU, fp32)
 
 ```bash
-for t in model tokenizer train checkpoint pipeline; do .venv/bin/python tests/smoke_$t.py || break; done
+for t in model tokenizer train checkpoint pipeline data; do .venv/bin/python tests/smoke_$t.py || break; done
 ```
 
 | 스크립트 | 확인하는 것 |
@@ -108,10 +108,11 @@ for t in model tokenizer train checkpoint pipeline; do .venv/bin/python tests/sm
 | `tests/smoke_train.py` | 원본과 현재 코드로 초소형 pretrain → SFT를 돌려 step별 loss가 완전히 같은지. 실행 위치와 무관한지, `--save_dir`가 반영되는지, `eval_llm.py`가 동작하는지, MPS에서 학습되는지 |
 | `tests/smoke_checkpoint.py` | 가중치를 저장할 때 토크나이저 해시 사이드카(`.json`)가 함께 기록되는지, key가 다르거나 토크나이저가 다른 가중치를 불러오면 실패하는지, 원본과 현재 코드가 서로의 재개용 체크포인트로 학습을 이어 갔을 때 loss가 같은지 |
 | `tests/smoke_pipeline.py` | (네트워크 없이) 데이터 정제(NFC, 공백, 한글 비율, 문단 단위 자르기), 중복·짧은 문서 제거, Alpaca → 대화 변환, 만든 줄을 `PretrainDataset`·`SFTDataset`이 그대로 읽는지 |
+| `tests/smoke_data.py` | SFT 시스템 프롬프트에 한자가 없는지(한국어 5 · 영어 5), 코어 트레이너의 기본 데이터 경로가 `manifest.json`의 말뭉치를 가리키는지. 말뭉치가 있으면 sha256이 manifest와 같은지, 기본 `max_seq_len`에서 샘플의 97% 이상이 잘리지 않는지 |
 
 ### 3. 초소형 학습과 추론 해 보기
 
-실제 한/영 학습 데이터는 Phase 4의 `data_pipeline/`에서 만듭니다. 그 전까지는 `tests/fixtures/`의 초소형 데이터로 학습 루프 전체를 돌려 볼 수 있습니다.
+실제 데이터를 받지 않아도 `tests/fixtures/`의 초소형 데이터로 학습 루프 전체를 돌려 볼 수 있습니다.
 
 ```bash
 .venv/bin/python trainer/train_pretrain.py --device cpu --num_workers 0 --hidden_size 64 --num_hidden_layers 2 \
@@ -162,6 +163,19 @@ HF `datasets`로 출처를 revision까지 고정해 받고, 같은 seed면 같�
 
 - 토크나이저가 바뀌면 embedding의 각 행이 가리키는 토큰도 바뀝니다. 그래서 다른 토크나이저로 학습한 가중치는 불러오지 않습니다(사이드카의 토크나이저 해시로 확인).
 
+### 5. 한/영 데이터로 학습하기
+
+코어 트레이너의 기본값은 위에서 만든 말뭉치를 가리킵니다.
+
+```bash
+.venv/bin/python trainer/train_pretrain.py   # dataset/pretrain_ko_en.jsonl, max_seq_len 384 → out/pretrain_768.pth
+.venv/bin/python trainer/train_full_sft.py   # dataset/sft_ko_en.jsonl, max_seq_len 768, out/pretrain_768.pth 에서 시작 → out/full_sft_768.pth
+.venv/bin/python eval_llm.py --weight full_sft
+```
+
+- 기본 `max_seq_len`은 새 토크나이저로 말뭉치 전체를 재서 정했습니다. pretrain은 평균 201 token이고 384에서 98.8%가 잘리지 않습니다. SFT는 평균 279 token이고 768에서 98.6%가 잘리지 않습니다.
+- 모든 샘플을 `max_seq_len`까지 padding하므로, 이 값을 키우면 step당 연산도 그만큼 늘어납니다.
+
 ## 🧭 마이그레이션 로드맵
 
 | Phase | 내용 | 상태 |
@@ -170,11 +184,11 @@ HF `datasets`로 출처를 revision까지 고정해 받고, 같은 seed면 같�
 | 1 | 경로를 cwd와 무관하게, `torch.amp` API로 교체, MPS 지원 (코어 4개 파일) | ✅ 완료 |
 | 2 | 코어 트레이너 리팩토링: 전역 변수 제거, ML 로직과 인프라 분리, `--use_swanlab`(이전 이름 `--use_wandb`도 동작), 가중치 로딩 보호(strict 로딩 + 토크나이저 해시 사이드카) | ✅ 완료 |
 | 3 | 모델 코드 가독화: shape 주석, 한 줄 연산 분리. **`state_dict` 키는 동결** | ✅ 완료 |
-| 4 | `data_pipeline/`: 한/영 데이터와 토크나이저(vocab 6400, ko:en = 7:3) | ⏳ 다음 |
-| 5 | 심화 영역 정리: `trainer/advanced/`, `rl_dataset.py`, 언어 정리(로직 불변) | 예정 |
+| 4 | `data_pipeline/`: 한/영 데이터와 토크나이저(vocab 6400, ko:en = 7:3), SFT 시스템 프롬프트, 코어 트레이너 기본값 | ✅ 완료 |
+| 5 | 심화 영역 정리: `trainer/advanced/`, `rl_dataset.py`, 언어 정리(로직 불변) | ⏳ 다음 |
 | 6 | 추론·데모 문자열, requirements 분리, `docs/` 스터디 문서 | 예정 |
 
-Phase 1~3은 원본 토크나이저를 그대로 둔 채 진행합니다. 그래야 원본과 결과가 같은지 테스트로 증명할 수 있습니다. 언어 전환(Phase 4)은 그다음입니다.
+Phase 1~3은 원본 토크나이저를 그대로 둔 채 진행해서, 원본과 결과가 같은지 테스트로 증명했습니다. 언어 전환은 그다음 Phase 4에서 했습니다. 지금 테스트는 원본 코드에도 새 토크나이저를 넣어 학습 코드만 비교합니다.
 
 ### 확정된 설계 결정
 
@@ -184,7 +198,7 @@ Phase 1~3은 원본 토크나이저를 그대로 둔 채 진행합니다. 그래
 |---|---|
 | 체크포인트 호환 | 키·shape(L0), 수치(L1), 재개 포맷(L2) 동결. 가중치 로딩 시 키가 맞지 않으면 실패. 토크나이저 해시는 사이드카 파일로 기록 |
 | 토크나이저 | vocab 6400 유지, 학습 데이터 ko:en = 7:3. 원본 토크나이저는 `model/tokenizer_zh_original/`에 보존해 비교 실험에 사용 |
-| 학습 데이터 (예정) | 사전학습: 한/영 위키백과 + TinyStories. SFT: KoAlpaca 계열. HF `datasets` 기반의 단순한 스크립트로 재현 |
+| 학습 데이터 | 사전학습: 한/영 위키백과 + TinyStories. SFT: KoAlpaca-v1.1a + alpaca-cleaned. HF `datasets` 기반의 단순한 스크립트로 재현 |
 | 주석·로그 언어 | 한국어. ML 용어와 텐서 shape는 영어 병기 |
 | 심화 트레이너 | 위치 이동, 언어 정리, import 수정만 하고 로직은 바꾸지 않음 |
 | upstream | 독립 분기. 원본 중국어 README는 git 이력(`upstream-7ba28a9` 태그)에서 볼 수 있음 |
