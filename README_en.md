@@ -98,7 +98,7 @@ uv pip install --python .venv/bin/python torch==2.6.0 transformers==4.57.6 datas
 ### 2. Smoke tests (CPU, fp32)
 
 ```bash
-for t in model tokenizer train checkpoint pipeline data; do .venv/bin/python tests/smoke_$t.py || break; done
+for t in model tokenizer train checkpoint pipeline data advanced; do .venv/bin/python tests/smoke_$t.py || break; done
 ```
 
 | Script | What it checks |
@@ -109,6 +109,7 @@ for t in model tokenizer train checkpoint pipeline data; do .venv/bin/python tes
 | `tests/smoke_checkpoint.py` | saving weights also writes a tokenizer-hash sidecar (`.json`); loading fails on mismatched keys or a different tokenizer; the original and the current code resume from each other's resume checkpoints with identical losses |
 | `tests/smoke_pipeline.py` | (offline) data cleaning (NFC, whitespace, Hangul ratio, paragraph-boundary chunking), duplicate and short-document removal, Alpaca → conversation conversion, and that `PretrainDataset` / `SFTDataset` read the produced lines as they are |
 | `tests/smoke_data.py` | no Chinese characters in the SFT system prompts (5 Korean, 5 English), and the core trainers' default data paths point at the corpora in `manifest.json`. When the corpora exist: their sha256 matches the manifest, and at least 97% of samples fit in the default `max_seq_len` |
+| `tests/smoke_advanced.py` | runs the 6 advanced trainers (LoRA, DPO, distillation, GRPO, PPO, agent RL) for a few steps on tiny weights and fixtures, with the code from the start of Phase 5 (`81bb2fd`) and with the current code, and checks that every step's log line is identical. The external reward model is replaced by the deterministic stub in `tests/advanced_runner.py` |
 
 ### 3. Try a tiny training run and inference
 

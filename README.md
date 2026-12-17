@@ -98,7 +98,7 @@ uv pip install --python .venv/bin/python torch==2.6.0 transformers==4.57.6 datas
 ### 2. 스모크 테스트 (CPU, fp32)
 
 ```bash
-for t in model tokenizer train checkpoint pipeline data; do .venv/bin/python tests/smoke_$t.py || break; done
+for t in model tokenizer train checkpoint pipeline data advanced; do .venv/bin/python tests/smoke_$t.py || break; done
 ```
 
 | 스크립트 | 확인하는 것 |
@@ -109,6 +109,7 @@ for t in model tokenizer train checkpoint pipeline data; do .venv/bin/python tes
 | `tests/smoke_checkpoint.py` | 가중치를 저장할 때 토크나이저 해시 사이드카(`.json`)가 함께 기록되는지, key가 다르거나 토크나이저가 다른 가중치를 불러오면 실패하는지, 원본과 현재 코드가 서로의 재개용 체크포인트로 학습을 이어 갔을 때 loss가 같은지 |
 | `tests/smoke_pipeline.py` | (네트워크 없이) 데이터 정제(NFC, 공백, 한글 비율, 문단 단위 자르기), 중복·짧은 문서 제거, Alpaca → 대화 변환, 만든 줄을 `PretrainDataset`·`SFTDataset`이 그대로 읽는지 |
 | `tests/smoke_data.py` | SFT 시스템 프롬프트에 한자가 없는지(한국어 5 · 영어 5), 코어 트레이너의 기본 데이터 경로가 `manifest.json`의 말뭉치를 가리키는지. 말뭉치가 있으면 sha256이 manifest와 같은지, 기본 `max_seq_len`에서 샘플의 97% 이상이 잘리지 않는지 |
+| `tests/smoke_advanced.py` | 심화 트레이너 6개(LoRA, DPO, distillation, GRPO, PPO, agent RL)를 Phase 5 시작 시점(`81bb2fd`)과 현재 코드로 초소형 가중치·fixture에서 몇 step씩 돌려 step별 로그가 완전히 같은지. 외부 보상 모델은 `tests/advanced_runner.py`의 결정적 stub으로 바꿔 끼움 |
 
 ### 3. 초소형 학습과 추론 해 보기
 
