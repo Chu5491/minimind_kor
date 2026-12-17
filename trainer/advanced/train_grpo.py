@@ -21,8 +21,9 @@ from torch.utils.data import DataLoader, DistributedSampler
 from torch.optim.lr_scheduler import CosineAnnealingLR
 from transformers import AutoModel
 from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
-from dataset.lm_dataset import RLAIFDataset
-from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, rep_penalty, resolve_dtype, ROOT_DIR
+from dataset.rl_dataset import RLAIFDataset
+from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, resolve_dtype, ROOT_DIR
+from trainer.advanced.rl_utils import LMForRewardModel, rep_penalty
 from trainer.advanced.rollout_engine import create_rollout_engine
 
 warnings.filterwarnings('ignore')

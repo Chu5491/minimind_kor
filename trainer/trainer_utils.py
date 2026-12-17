@@ -1,5 +1,5 @@
 """
-학습 공통 유틸리티 모음: 로깅 · DDP · AMP · 체크포인트 · 보상 계산 보조 함수
+학습 공통 유틸리티 모음: 로깅 · DDP · AMP · 체크포인트 · 수식 안전 계산 (보상 모델 · 반복 패널티는 trainer/advanced/rl_utils.py)
 """
 import os
 import sys
@@ -11,7 +11,6 @@ import hashlib
 import json
 import operator
 import random
-import re
 import math
 import time
 import numpy as np
@@ -20,7 +19,7 @@ import torch.distributed as dist
 from contextlib import nullcontext
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import Sampler, DataLoader
-from transformers import AutoTokenizer, AutoModel, AutoModelForSequenceClassification
+from transformers import AutoTokenizer, AutoModelForSequenceClassification
 from model.model_minimind import MiniMindForCausalLM
 
 # ======== 모델 파라미터 수 (parameters) ========
@@ -292,28 +291,6 @@ def log_progress(epoch, epochs, step, iters, start_step, start_time, loss, aux_l
     if tracker: tracker.log({"loss": loss, "logits_loss": logits_loss, "aux_loss": aux_loss, "learning_rate": lr, "epoch_time": eta_min})
 
 
-# ======== 보상 모델 (reward model) ========
-class LMForRewardModel:
-    def __init__(self, model_path, device="cuda", dtype=torch.float16):
-        self.tokenizer = AutoTokenizer.from_pretrained(model_path, trust_remote_code=True)
-        self.model = AutoModel.from_pretrained(model_path, torch_dtype=dtype, trust_remote_code=True)
-        self.model = self.model.to(device).eval()
-        self.device = device
-
-    @torch.no_grad()
-    def get_score(self, messages, response):
-        history_text = "\n".join([f"{m['role']}: {m['content']}" for m in messages[:-1]])
-        last_query = messages[-1]['content'] if messages else ""
-        # 보상 모델에 들어가는 입력이라 아래 중국어 문장은 Phase 5(심화 영역 정리)에서 한/영으로 바꾼다
-        message_context = f"{history_text}\n以上是对话历史。我的新问题是：\n{last_query}" if history_text else last_query
-        eval_messages = [
-            {"role": "user", "content": message_context},
-            {"role": "assistant", "content": response}
-        ]
-        score = self.model.get_score(self.tokenizer, eval_messages)
-        return max(min(score, 3.0), -3.0)
-
-
 # ======== 수식 안전 계산 (tool call 보상 · 도구 실행용) ========
 def safe_math_eval(expression):
     """모델이 생성한 수식을 계산한다: + - * / // % ** 연산, math 화이트리스트 함수, pi/e/tau 상수를 지원한다."""
@@ -342,12 +319,3 @@ def safe_math_eval(expression):
         return walk(ast.parse(expr, mode='eval').body)
     except (KeyError, SyntaxError, TypeError):
         raise ValueError('지원하지 않는 수식 문법') from None
-
-
-# ======== 반복 패널티 (n-gram 반복 비율, 보상 감점용) ========
-def rep_penalty(text, n=3, cap=0.5):
-    cjk = ("\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af"
-           "\U00020000-\U0002ee5f\U0002f800-\U0002fa1f\U00030000-\U0003347f")
-    toks = re.findall(rf"[{cjk}]|[^\W{cjk}]+|[^\w\s]", text.lower())
-    grams = [tuple(toks[i:i + n]) for i in range(len(toks) - n + 1)]
-    return min(cap, (len(grams) - len(set(grams))) * cap * 2 / len(grams)) if grams else 0.0

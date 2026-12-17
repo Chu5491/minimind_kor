@@ -69,12 +69,13 @@ minimind_kor/
 │   ├── tokenizer*.json     # Korean/English byte-level BPE (vocab 6400, trained by data_pipeline/train_tokenizer.py)
 │   └── tokenizer_zh_original/  # the original Chinese-centric tokenizer (for comparison)
 ├── dataset/
-│   └── lm_dataset.py       # jsonl → (input_ids, labels)  → DPO/RL datasets move to rl_dataset.py (Phase 5)
+│   ├── lm_dataset.py       # [core] jsonl → (input_ids, labels): pretrain and SFT datasets, chat preprocessing
+│   └── rl_dataset.py       # [advanced] DPO · RLAIF (PPO/GRPO) · agent RL datasets
 ├── trainer/
 │   ├── train_pretrain.py   # [core] pretraining
 │   ├── train_full_sft.py   # [core] supervised fine-tuning
 │   ├── trainer_utils.py    # [infra] DDP · AMP · seed · checkpoints
-│   └── advanced/           # [advanced] train_lora / dpo / distillation / ppo / grpo / agent.py, rollout_engine.py
+│   └── advanced/           # [advanced] train_lora / dpo / distillation / ppo / grpo / agent.py, rollout_engine.py, rl_utils.py (reward model · repetition penalty)
 ├── eval_llm.py             # interactive inference
 ├── scripts/                # model conversion (Qwen3/HF formats) · OpenAI-compatible server · web demo
 ├── tests/                  # CPU fp32 smoke tests + tiny fixtures

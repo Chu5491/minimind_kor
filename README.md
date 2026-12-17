@@ -69,12 +69,13 @@ minimind_kor/
 │   ├── tokenizer*.json     # 한/영 byte-level BPE (vocab 6400, data_pipeline/train_tokenizer.py 로 학습)
 │   └── tokenizer_zh_original/  # 원본 중국어 중심 토크나이저 (비교용)
 ├── dataset/
-│   └── lm_dataset.py       # jsonl → (input_ids, labels)  → DPO/RL용 Dataset은 rl_dataset.py로 분리 (Phase 5)
+│   ├── lm_dataset.py       # [코어] jsonl → (input_ids, labels): Pretrain · SFT Dataset, 대화 전처리
+│   └── rl_dataset.py       # [심화] DPO · RLAIF(PPO/GRPO) · agent RL Dataset
 ├── trainer/
 │   ├── train_pretrain.py   # [코어] 사전학습
 │   ├── train_full_sft.py   # [코어] 지시 미세조정
 │   ├── trainer_utils.py    # [인프라] DDP · AMP · seed · 체크포인트
-│   └── advanced/           # [심화] train_lora / dpo / distillation / ppo / grpo / agent.py, rollout_engine.py
+│   └── advanced/           # [심화] train_lora / dpo / distillation / ppo / grpo / agent.py, rollout_engine.py, rl_utils.py(보상 모델 · 반복 패널티)
 ├── eval_llm.py             # 대화형 추론
 ├── scripts/                # 모델 변환(Qwen3/HF 포맷) · OpenAI 호환 서버 · 웹 데모
 ├── tests/                  # CPU fp32 스모크 테스트 + 초소형 fixtures

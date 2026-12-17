@@ -25,7 +25,14 @@ class StubRewardModel:
 if __name__ == '__main__':
     root, trainer_path = sys.argv[1], sys.argv[2]
     sys.path.insert(0, root)
-    # 트레이너가 `from trainer.trainer_utils import LMForRewardModel` 을 실행하기 전에 모듈의 이름을 stub 으로 바꿔 둔다
-    importlib.import_module('trainer.trainer_utils').LMForRewardModel = StubRewardModel
+    # 트레이너가 `from ... import LMForRewardModel` 을 실행하기 전에, 그 이름을 정의한 모듈의 것을 stub 으로 바꿔 둔다
+    # (Phase 5c 부터 trainer/advanced/rl_utils.py, 그 전 코드(BASE_REV)에서는 trainer/trainer_utils.py 에 있다)
+    for name in ('trainer.advanced.rl_utils', 'trainer.trainer_utils'):
+        try:
+            module = importlib.import_module(name)
+        except ModuleNotFoundError:
+            continue
+        if hasattr(module, 'LMForRewardModel'):
+            module.LMForRewardModel = StubRewardModel
     sys.argv = [trainer_path] + sys.argv[3:]
     runpy.run_path(trainer_path, run_name='__main__')

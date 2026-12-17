@@ -7,6 +7,8 @@ smoke_advanced.py — 심화 트레이너 스모크 테스트 (CPU, fp32, 보상
                   학습 로직이 그대로인지 확인하는 기준선이다. 외부 보상 모델은 tests/advanced_runner.py 의 stub 으로 바꿔 끼운다.
   2) any_cwd      심화 트레이너 6개와 rollout_engine 이 trainer/advanced/ 에 있고, 저장소 루트에서 실행해도
                   같은 로그로 저장소의 out/ · checkpoints/ 에 저장하는가
+  3) rl_split     DPO · RLAIF · agent RL Dataset 은 dataset/rl_dataset.py, 보상 모델 · 반복 패널티는
+                  trainer/advanced/rl_utils.py 에만 있고, fixture 를 읽어 기대한 형태를 내는가
 
 실행: .venv/bin/python tests/smoke_advanced.py
 """
@@ -117,7 +119,30 @@ def any_cwd():
           f'저장소 루트에서 실행해도 같은 로그 · {", ".join(saved)} 에 저장')
 
 
+def rl_split():
+    import dataset.lm_dataset as lm_dataset
+    import trainer.trainer_utils as trainer_utils
+    from transformers import AutoTokenizer
+    from dataset.rl_dataset import DPODataset, RLAIFDataset, AgentRLDataset
+    from trainer.advanced.rl_utils import LMForRewardModel, rep_penalty
+    left = [n for n in ('DPODataset', 'RLAIFDataset', 'AgentRLDataset') if hasattr(lm_dataset, n)]
+    left += [n for n in ('LMForRewardModel', 'rep_penalty') if hasattr(trainer_utils, n)]
+    assert not left, f'코어 모듈에 남은 RL 전용 이름: {left}'
+    tokenizer = AutoTokenizer.from_pretrained(os.path.join(ROOT, 'model'))
+    dpo = DPODataset(fixture('dpo_tiny.jsonl'), tokenizer, max_length=64)[0]
+    assert dpo['x_chosen'].shape == dpo['mask_rejected'].shape == (63,) and dpo['mask_chosen'].sum() > 0, 'DPO 샘플 형태'
+    prompt = RLAIFDataset(fixture('rlaif_tiny.jsonl'), tokenizer)[0]['prompt']
+    assert '<|im_start|>assistant\n' in prompt, 'RLAIF prompt 가 assistant 생성 위치에서 끝나지 않음'
+    agent = AgentRLDataset(fixture('agent_tiny.jsonl'), tokenizer)[0]
+    assert agent['tools'][0]['function']['name'] == 'calculate_math' and agent['gt'] == ['84'] and agent['messages'][-1]['role'] == 'user'
+    assert rep_penalty('하나 둘 셋 하나 둘 셋 하나 둘 셋') > 0, '반복된 3-gram 에 패널티가 없음'
+    assert rep_penalty('서로 다른 단어 네 개') == 0, '반복이 없는데 패널티가 있음'
+    print(f"[rl_split] dataset/rl_dataset.py (DPO [63] · RLAIF prompt · agent tools/gt), "
+          f"trainer/advanced/rl_utils.py ({LMForRewardModel.__name__} · rep_penalty), 코어 모듈에는 남지 않음")
+
+
 if __name__ == '__main__':
     loss_equal()
     any_cwd()
+    rl_split()
     print('OK')
