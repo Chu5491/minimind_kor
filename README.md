@@ -74,8 +74,7 @@ minimind_kor/
 │   ├── train_pretrain.py   # [코어] 사전학습
 │   ├── train_full_sft.py   # [코어] 지시 미세조정
 │   ├── trainer_utils.py    # [인프라] DDP · AMP · seed · 체크포인트
-│   └── train_lora / dpo / distillation / ppo / grpo / agent.py, rollout_engine.py
-│                           # [심화] → trainer/advanced/ 로 이동 (Phase 5)
+│   └── advanced/           # [심화] train_lora / dpo / distillation / ppo / grpo / agent.py, rollout_engine.py
 ├── eval_llm.py             # 대화형 추론
 ├── scripts/                # 모델 변환(Qwen3/HF 포맷) · OpenAI 호환 서버 · 웹 데모
 ├── tests/                  # CPU fp32 스모크 테스트 + 초소형 fixtures

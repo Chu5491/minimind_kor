@@ -1,8 +1,8 @@
 import os
 import sys
 
-__package__ = "trainer"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+__package__ = "trainer.advanced"
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 import datasets  # noqa: F401  # Windows pyarrow/torch DLL conflict workaround (issue #771)
 import argparse
@@ -17,7 +17,7 @@ from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, DistributedSampler
 from model.model_minimind import MiniMindConfig
 from dataset.lm_dataset import DPODataset
-from trainer.trainer_utils import get_lr, Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, init_model, SkipBatchSampler, resolve_dtype
+from trainer.trainer_utils import get_lr, Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, init_model, SkipBatchSampler, resolve_dtype, ROOT_DIR
 
 warnings.filterwarnings('ignore')
 
@@ -111,7 +111,7 @@ def train_epoch(epoch, loader, iters, ref_model, lm_config, start_step=0, wandb=
             raw_model = getattr(raw_model, '_orig_mod', raw_model)
             state_dict = raw_model.state_dict()
             torch.save({k: v.half().cpu() for k, v in state_dict.items()}, ckp)
-            lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer, scaler=scaler, epoch=epoch, step=step, wandb=wandb, save_dir='../checkpoints')
+            lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer, scaler=scaler, epoch=epoch, step=step, wandb=wandb)
             model.train()
             del state_dict
 
@@ -121,7 +121,7 @@ def train_epoch(epoch, loader, iters, ref_model, lm_config, start_step=0, wandb=
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="MiniMind DPO (Direct Preference Optimization)")
-    parser.add_argument("--save_dir", type=str, default="../out", help="모델 가중치 저장 폴더")
+    parser.add_argument("--save_dir", type=str, default=os.path.join(ROOT_DIR, "out"), help="모델 가중치 저장 폴더")
     parser.add_argument('--save_weight', default='dpo', type=str, help="저장할 가중치 파일 이름의 접두사")
     parser.add_argument("--epochs", type=int, default=1, help="학습 epoch 수")
     parser.add_argument("--batch_size", type=int, default=4, help="batch size")
@@ -138,7 +138,7 @@ if __name__ == "__main__":
     parser.add_argument('--num_hidden_layers', default=8, type=int, help="트랜스포머 블록(layer) 수")
     parser.add_argument('--max_seq_len', default=1024, type=int, help="학습 시 최대 시퀀스 길이 T (원본 중국어 토크나이저 기준 1 token ≈ 1.5~1.7 글자)")
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="MoE 구조 사용 여부 (0=아니오, 1=예)")
-    parser.add_argument("--data_path", type=str, default="../dataset/dpo.jsonl", help="DPO 학습 데이터 경로")
+    parser.add_argument("--data_path", type=str, default=os.path.join(ROOT_DIR, "dataset", "dpo.jsonl"), help="DPO 학습 데이터 경로")
     parser.add_argument('--from_weight', default='full_sft', type=str, help="이어서 학습할 기반 가중치 이름")
     parser.add_argument('--from_resume', default=0, type=int, choices=[0, 1], help="체크포인트를 자동으로 찾아 학습 재개 (0=아니오, 1=예)")
     parser.add_argument('--beta', default=0.15, type=float, help="DPO 의 beta 파라미터")
@@ -155,7 +155,7 @@ if __name__ == "__main__":
     # ========== 2. 저장 폴더 · 모델 설정 · 재개용 체크포인트 확인 ==========
     os.makedirs(args.save_dir, exist_ok=True)
     lm_config = MiniMindConfig(hidden_size=args.hidden_size, num_hidden_layers=args.num_hidden_layers, use_moe=bool(args.use_moe))
-    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir='../checkpoints') if args.from_resume==1 else None
+    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight) if args.from_resume==1 else None
     
     # ========== 3. 혼합 정밀도(AMP) 설정 ==========
     device_type = "cuda" if torch.device(args.device).type == "cuda" else "cpu"

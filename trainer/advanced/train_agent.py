@@ -1,8 +1,8 @@
 import os
 import sys
 
-__package__ = "trainer"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+__package__ = "trainer.advanced"
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 import datasets  # noqa: F401  # Windows pyarrow/torch DLL conflict workaround (issue #771)
 import re
@@ -23,8 +23,8 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 from transformers import AutoTokenizer
 from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
 from dataset.lm_dataset import AgentRLDataset
-from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, safe_math_eval, rep_penalty, resolve_dtype
-from trainer.rollout_engine import create_rollout_engine, compute_per_token_logps
+from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, safe_math_eval, rep_penalty, resolve_dtype, ROOT_DIR
+from trainer.advanced.rollout_engine import create_rollout_engine, compute_per_token_logps
 
 warnings.filterwarnings('ignore')
 
@@ -355,7 +355,7 @@ def rl_train_epoch(epoch, loader, iters, rollout_engine, ref_model, reward_model
             state_dict = raw_model.state_dict()
             torch.save({k: v.half().cpu() for k, v in state_dict.items()}, ckp)
             lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer,
-                         epoch=epoch, step=step, wandb=wandb, save_dir='../checkpoints', scheduler=scheduler)
+                         epoch=epoch, step=step, wandb=wandb, scheduler=scheduler)
             model.train()
             del state_dict
 
@@ -367,7 +367,7 @@ def rl_train_epoch(epoch, loader, iters, rollout_engine, ref_model, reward_model
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="MiniMind Agent RL")
-    parser.add_argument("--save_dir", type=str, default="../out", help="모델 가중치 저장 폴더")
+    parser.add_argument("--save_dir", type=str, default=os.path.join(ROOT_DIR, "out"), help="모델 가중치 저장 폴더")
     parser.add_argument('--save_weight', default='agent', type=str, help="저장할 가중치 이름")
     parser.add_argument("--epochs", type=int, default=1, help="학습 epoch 수")
     parser.add_argument("--batch_size", type=int, default=2, help="batch 크기")
@@ -385,7 +385,7 @@ if __name__ == "__main__":
     parser.add_argument('--max_seq_len', default=1024, type=int, help="최대 시퀀스 길이")
     parser.add_argument("--max_gen_len", type=int, default=768, help="한 번에 생성할 최대 길이")
     parser.add_argument("--max_total_len", type=int, default=2500, help="학습 쪽 최종 전체 길이 상한")
-    parser.add_argument("--data_path", type=str, default="../dataset/agent_rl.jsonl", help="학습 데이터 경로")
+    parser.add_argument("--data_path", type=str, default=os.path.join(ROOT_DIR, "dataset", "agent_rl.jsonl"), help="학습 데이터 경로")
     parser.add_argument("--num_generations", type=int, default=4, help="prompt 하나당 생성 개수")
     parser.add_argument("--beta", type=float, default=0.1, help="KL divergence 패널티 계수")
     parser.add_argument("--loss_type", type=str, default="cispo", choices=["grpo", "cispo"], help="loss 종류")
@@ -399,11 +399,11 @@ if __name__ == "__main__":
     parser.add_argument("--debug_mode", action="store_true", help="디버그 모드")
     parser.add_argument("--debug_interval", type=int, default=20, help="디버그 로그 간격")
     parser.add_argument("--thinking_ratio", type=float, default=0.1, help="thinking 모드를 켤 확률 (0.0~1.0)")
-    parser.add_argument("--reward_model_path", type=str, default="../../internlm2-1_8b-reward", help="Reward 모델 경로")
+    parser.add_argument("--reward_model_path", type=str, default=os.path.join(ROOT_DIR, "..", "internlm2-1_8b-reward"), help="Reward 모델 경로")
     parser.add_argument("--rollout_engine", type=str, default="torch", choices=["torch", "sglang"], help="rollout 엔진 종류")
     parser.add_argument("--sglang_base_url", type=str, default="http://localhost:8998", help="SGLang 서버 URL")
-    parser.add_argument("--sglang_model_path", type=str, default="../model", help="SGLang tokenizer 경로")
-    parser.add_argument("--sglang_shared_path", type=str, default="./sglang_ckpt_agent", help="SGLang 공유 저장소 경로")
+    parser.add_argument("--sglang_model_path", type=str, default=os.path.join(ROOT_DIR, "model"), help="SGLang tokenizer 경로")
+    parser.add_argument("--sglang_shared_path", type=str, default=os.path.join(ROOT_DIR, "checkpoints", "sglang_ckpt_agent"), help="SGLang 공유 저장소 경로")
     args = parser.parse_args()
 
     local_rank = init_distributed_mode()
@@ -413,7 +413,7 @@ if __name__ == "__main__":
     os.makedirs(args.save_dir, exist_ok=True)
     lm_config = MiniMindConfig(hidden_size=args.hidden_size, num_hidden_layers=args.num_hidden_layers,
                                max_seq_len=args.max_seq_len + args.max_gen_len, use_moe=bool(args.use_moe))
-    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir='../checkpoints') if args.from_resume == 1 else None
+    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight) if args.from_resume == 1 else None
 
     device_type = "cuda" if torch.device(args.device).type == "cuda" else "cpu"
     args.dtype = resolve_dtype(args.dtype, args.device)

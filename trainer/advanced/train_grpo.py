@@ -1,8 +1,8 @@
 import os
 import sys
 
-__package__ = "trainer"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+__package__ = "trainer.advanced"
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 import datasets  # noqa: F401  # Windows pyarrow/torch DLL conflict workaround (issue #771)
 import argparse
@@ -22,8 +22,8 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 from transformers import AutoModel
 from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
 from dataset.lm_dataset import RLAIFDataset
-from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, rep_penalty, resolve_dtype
-from trainer.rollout_engine import create_rollout_engine
+from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, LMForRewardModel, rep_penalty, resolve_dtype, ROOT_DIR
+from trainer.advanced.rollout_engine import create_rollout_engine
 
 warnings.filterwarnings('ignore')
 
@@ -180,7 +180,7 @@ def grpo_train_epoch(epoch, loader, iters, rollout_engine, ref_model, reward_mod
             state_dict = raw_model.state_dict()
             torch.save({k: v.half().cpu() for k, v in state_dict.items()}, ckp)
             lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer, 
-                         epoch=epoch, step=step, wandb=wandb, save_dir='../checkpoints', scheduler=scheduler)
+                         epoch=epoch, step=step, wandb=wandb, scheduler=scheduler)
             model.train()
             del state_dict
 
@@ -192,7 +192,7 @@ def grpo_train_epoch(epoch, loader, iters, rollout_engine, ref_model, reward_mod
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="MiniMind GRPO (Group Relative Policy Optimization)")
-    parser.add_argument("--save_dir", type=str, default="../out", help="모델 가중치 저장 폴더")
+    parser.add_argument("--save_dir", type=str, default=os.path.join(ROOT_DIR, "out"), help="모델 가중치 저장 폴더")
     parser.add_argument('--save_weight', default='grpo', type=str, help="저장할 가중치 파일 이름의 접두사")
     parser.add_argument("--epochs", type=int, default=1, help="학습 epoch 수")
     parser.add_argument("--batch_size", type=int, default=2, help="batch size")
@@ -209,14 +209,14 @@ if __name__ == "__main__":
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="MoE 구조 사용 여부 (0=아니오, 1=예)")
     parser.add_argument('--max_seq_len', default=768, type=int, help="Prompt 최대 길이")
     parser.add_argument("--max_gen_len", type=int, default=1024, help="생성 최대 길이")
-    parser.add_argument("--data_path", type=str, default="../dataset/rlaif.jsonl", help="RLAIF 데이터 경로")
+    parser.add_argument("--data_path", type=str, default=os.path.join(ROOT_DIR, "dataset", "rlaif.jsonl"), help="RLAIF 데이터 경로")
     parser.add_argument("--num_generations", type=int, default=6, help="prompt 하나당 생성할 샘플 수")
     parser.add_argument("--beta", type=float, default=0.1, help="KL 패널티 계수")
     parser.add_argument("--loss_type", type=str, default="cispo", choices=["grpo", "cispo"], help="loss 종류")
     parser.add_argument("--epsilon", type=float, default=0.2, help="GRPO 의 PPO clip epsilon")
     parser.add_argument("--epsilon_high", type=float, default=5.0, help="epsilon 상한")
     parser.add_argument('--from_weight', default='full_sft', type=str, help="이어서 학습할 기반 가중치 이름")
-    parser.add_argument("--reward_model_path", type=str, default="../../internlm2-1_8b-reward", help="Reward 모델 경로")
+    parser.add_argument("--reward_model_path", type=str, default=os.path.join(ROOT_DIR, "..", "internlm2-1_8b-reward"), help="Reward 모델 경로")
     parser.add_argument('--from_resume', default=0, type=int, choices=[0, 1], help="체크포인트를 자동으로 찾아 학습 재개 (0=아니오, 1=예)")
     parser.add_argument("--use_wandb", action="store_true", help="실험 기록 사용 여부 (실제 백엔드는 swanlab)")
     parser.add_argument("--wandb_project", type=str, default="MiniMind-GRPO", help="wandb(swanlab) 프로젝트 이름")
@@ -226,8 +226,8 @@ if __name__ == "__main__":
     parser.add_argument("--thinking_ratio", type=float, default=0.9, help="thinking 모드를 켤 확률 (0.0~1.0)")
     parser.add_argument("--rollout_engine", type=str, default="torch", choices=["torch", "sglang"], help="rollout 엔진 종류")
     parser.add_argument("--sglang_base_url", type=str, default="http://localhost:8998", help="SGLang 서버 URL")
-    parser.add_argument("--sglang_model_path", type=str, default="../model", help="SGLang tokenizer 경로")
-    parser.add_argument("--sglang_shared_path", type=str, default="./sglang_ckpt_grpo", help="SGLang 공유 저장소 경로")
+    parser.add_argument("--sglang_model_path", type=str, default=os.path.join(ROOT_DIR, "model"), help="SGLang tokenizer 경로")
+    parser.add_argument("--sglang_shared_path", type=str, default=os.path.join(ROOT_DIR, "checkpoints", "sglang_ckpt_grpo"), help="SGLang 공유 저장소 경로")
     args = parser.parse_args()
 
     # ========== 1. 실행 환경(DDP)과 랜덤 seed 초기화 ==========
@@ -239,7 +239,7 @@ if __name__ == "__main__":
     os.makedirs(args.save_dir, exist_ok=True)
     lm_config = MiniMindConfig(hidden_size=args.hidden_size, num_hidden_layers=args.num_hidden_layers,
                                max_seq_len=args.max_seq_len + args.max_gen_len, use_moe=bool(args.use_moe))
-    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight, save_dir='../checkpoints') if args.from_resume==1 else None
+    ckp_data = lm_checkpoint(lm_config, weight=args.save_weight) if args.from_resume==1 else None
     
     # ========== 3. 혼합 정밀도(AMP) 설정 ==========
     device_type = "cuda" if torch.device(args.device).type == "cuda" else "cpu"

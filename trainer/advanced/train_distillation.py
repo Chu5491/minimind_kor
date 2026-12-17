@@ -1,8 +1,8 @@
 import os
 import sys
 
-__package__ = "trainer"
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+__package__ = "trainer.advanced"
+sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
 
 import datasets  # noqa: F401  # Windows pyarrow/torch DLL conflict workaround (issue #771)
 import argparse
@@ -17,7 +17,7 @@ from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, DistributedSampler
 from model.model_minimind import MiniMindConfig
 from dataset.lm_dataset import SFTDataset
-from trainer.trainer_utils import get_lr, Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, init_model, SkipBatchSampler, resolve_dtype
+from trainer.trainer_utils import get_lr, Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, init_model, SkipBatchSampler, resolve_dtype, ROOT_DIR
 
 warnings.filterwarnings('ignore')
 
@@ -129,7 +129,7 @@ def train_epoch(epoch, loader, iters, teacher_model, lm_config_student, start_st
             raw_model = getattr(raw_model, '_orig_mod', raw_model)
             state_dict = raw_model.state_dict()
             torch.save({k: v.half().cpu() for k, v in state_dict.items()}, ckp)
-            lm_checkpoint(lm_config_student, weight=args.save_weight, model=model, optimizer=optimizer, scaler=scaler, epoch=epoch, step=step, wandb=wandb, save_dir='../checkpoints')
+            lm_checkpoint(lm_config_student, weight=args.save_weight, model=model, optimizer=optimizer, scaler=scaler, epoch=epoch, step=step, wandb=wandb)
             model.train()
             del state_dict
 
@@ -139,7 +139,7 @@ def train_epoch(epoch, loader, iters, teacher_model, lm_config_student, start_st
 if __name__ == "__main__":
     # 기본 설정은 MoE 모델(teacher)로 dense 모델(student)을 증류하는 예시다. 더 큰 teacher_hidden_size 모델로 더 작은 student_hidden_size 모델을 증류할 수도 있다
     parser = argparse.ArgumentParser(description="MiniMind Knowledge Distillation")
-    parser.add_argument("--save_dir", type=str, default="../out", help="모델 가중치 저장 폴더")
+    parser.add_argument("--save_dir", type=str, default=os.path.join(ROOT_DIR, "out"), help="모델 가중치 저장 폴더")
     parser.add_argument('--save_weight', default='full_dist', type=str, help="저장할 가중치 파일 이름의 접두사")
     parser.add_argument("--epochs", type=int, default=6, help="학습 epoch 수")
     parser.add_argument("--batch_size", type=int, default=32, help="batch size")
@@ -153,7 +153,7 @@ if __name__ == "__main__":
     parser.add_argument("--log_interval", type=int, default=100, help="로그 출력 간격 (step)")
     parser.add_argument("--save_interval", type=int, default=100, help="모델 저장 간격 (step)")
     parser.add_argument("--max_seq_len", type=int, default=340, help="학습 시 최대 시퀀스 길이 T (원본 중국어 토크나이저 기준 1 token ≈ 1.5~1.7 글자)")
-    parser.add_argument("--data_path", type=str, default="../dataset/sft_t2t_mini.jsonl", help="학습 데이터 경로 (SFT 형식)")
+    parser.add_argument("--data_path", type=str, default=os.path.join(ROOT_DIR, "dataset", "sft_t2t_mini.jsonl"), help="학습 데이터 경로 (SFT 형식)")
     parser.add_argument('--student_hidden_size', default=768, type=int, help="student 모델 hidden size")
     parser.add_argument('--student_num_layers', default=8, type=int, help="student 모델 블록(layer) 수")
     parser.add_argument('--teacher_hidden_size', default=768, type=int, help="teacher 모델 hidden size")
@@ -179,7 +179,7 @@ if __name__ == "__main__":
     os.makedirs(args.save_dir, exist_ok=True)
     lm_config_student = MiniMindConfig(hidden_size=args.student_hidden_size, num_hidden_layers=args.student_num_layers, use_moe=bool(args.student_use_moe))
     lm_config_teacher = MiniMindConfig(hidden_size=args.teacher_hidden_size, num_hidden_layers=args.teacher_num_layers, use_moe=bool(args.teacher_use_moe))
-    ckp_data = lm_checkpoint(lm_config_student, weight=args.save_weight, save_dir='../checkpoints') if args.from_resume==1 else None
+    ckp_data = lm_checkpoint(lm_config_student, weight=args.save_weight) if args.from_resume==1 else None
     
     # ========== 3. 혼합 정밀도(AMP) 설정 ==========
     device_type = "cuda" if torch.device(args.device).type == "cuda" else "cpu"

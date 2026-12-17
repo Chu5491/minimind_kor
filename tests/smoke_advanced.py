@@ -5,6 +5,8 @@ smoke_advanced.py — 심화 트레이너 스모크 테스트 (CPU, fp32, 보상
                   인자로 심화 트레이너 6개(LoRA · DPO · distillation · GRPO · PPO · agent RL)를 몇 step 씩 돌리고
                   step 별 로그 줄(시간 항목 제외)이 완전히 같은지 비교한다. 심화 트레이너는 옮기고 언어만 정리한다(D-3) —
                   학습 로직이 그대로인지 확인하는 기준선이다. 외부 보상 모델은 tests/advanced_runner.py 의 stub 으로 바꿔 끼운다.
+  2) any_cwd      심화 트레이너 6개와 rollout_engine 이 trainer/advanced/ 에 있고, 저장소 루트에서 실행해도
+                  같은 로그로 저장소의 out/ · checkpoints/ 에 저장하는가
 
 실행: .venv/bin/python tests/smoke_advanced.py
 """
@@ -69,14 +71,16 @@ def put_weights(roots):
 
 
 def trainer_path(root, name):
-    return os.path.join(root, 'trainer', name)
+    # Phase 5b 부터 심화 트레이너는 trainer/advanced/ 에 있다. 원본(BASE_REV) 트리에는 trainer/ 에 있다
+    moved = os.path.join(root, 'trainer', 'advanced', name)
+    return moved if os.path.exists(moved) else os.path.join(root, 'trainer', name)
 
 
-def run_trainer(root, case):
+def run_trainer(root, case, cwd=None):
     name, args = CASES[case]
-    # 옮기기 전 트레이너는 cwd 기준 상대 경로('../out', '../checkpoints')를 쓰므로 trainer/ 에서 실행한다
+    # 옮기기 전 트레이너는 cwd 기준 상대 경로('../out', '../checkpoints')를 쓰므로 기본으로 trainer/ 에서 실행한다
     proc = subprocess.run([sys.executable, RUNNER, root, trainer_path(root, name), *COMMON, *args],
-                          cwd=os.path.join(root, 'trainer'), capture_output=True, text=True)
+                          cwd=cwd or os.path.join(root, 'trainer'), capture_output=True, text=True)
     assert proc.returncode == 0, f'{case} ({root}) 실패:\n{proc.stderr[-3000:]}'
     lines = [TIME_RE.sub('', line) for line in proc.stdout.splitlines() if line.startswith('Epoch:[')]
     numbers = [x for line in lines for x in NUMBER_RE.findall(line)]
@@ -95,6 +99,25 @@ def loss_equal():
             print(f'[loss_equal] {case}: {len(actual)} step 일치 — {actual[-1][:110]}')
 
 
+def any_cwd():
+    # 옮긴 심화 트레이너는 어디서 실행하든 저장소 루트 기준 out/ · checkpoints/ 에 저장해야 한다 (--save_dir 기본값 · resume 경로)
+    moved = ['train_lora.py', 'train_dpo.py', 'train_distillation.py', 'train_grpo.py', 'train_ppo.py', 'train_agent.py', 'rollout_engine.py']
+    left = [n for n in moved if os.path.exists(os.path.join(ROOT, 'trainer', n))]
+    missing = [n for n in moved if not os.path.exists(os.path.join(ROOT, 'trainer', 'advanced', n))]
+    assert not left and not missing, f'trainer/ 에 남은 파일 {left}, trainer/advanced/ 에 없는 파일 {missing}'
+    with tempfile.TemporaryDirectory() as tmp:
+        work = export_worktree(os.path.join(tmp, 'work'))
+        put_weights([work])
+        from_trainer_dir = run_trainer(work, 'dpo')
+        from_root = run_trainer(work, 'dpo', cwd=work)
+        assert from_root == from_trainer_dir, 'cwd 에 따라 DPO 로그가 다름'
+        saved = [p for p in ('out/dpo_64.pth', 'checkpoints/dpo_64_resume.pth') if os.path.exists(os.path.join(work, p))]
+        assert len(saved) == 2, f'저장소 루트 기준 저장 위치에 파일이 없음: {saved}'
+    print(f'[any_cwd] 심화 트레이너 {len(moved) - 1}개 + rollout_engine 이 trainer/advanced/ 에 있음, '
+          f'저장소 루트에서 실행해도 같은 로그 · {", ".join(saved)} 에 저장')
+
+
 if __name__ == '__main__':
     loss_equal()
+    any_cwd()
     print('OK')

@@ -74,8 +74,7 @@ minimind_kor/
 │   ├── train_pretrain.py   # [core] pretraining
 │   ├── train_full_sft.py   # [core] supervised fine-tuning
 │   ├── trainer_utils.py    # [infra] DDP · AMP · seed · checkpoints
-│   └── train_lora / dpo / distillation / ppo / grpo / agent.py, rollout_engine.py
-│                           # [advanced] → move to trainer/advanced/ (Phase 5)
+│   └── advanced/           # [advanced] train_lora / dpo / distillation / ppo / grpo / agent.py, rollout_engine.py
 ├── eval_llm.py             # interactive inference
 ├── scripts/                # model conversion (Qwen3/HF formats) · OpenAI-compatible server · web demo
 ├── tests/                  # CPU fp32 smoke tests + tiny fixtures
