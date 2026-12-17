@@ -5,10 +5,13 @@ smoke_advanced.py — 심화 트레이너 스모크 테스트 (CPU, fp32, 보상
                   인자로 심화 트레이너 6개(LoRA · DPO · distillation · GRPO · PPO · agent RL)를 몇 step 씩 돌리고
                   step 별 로그 줄(시간 항목 제외)이 완전히 같은지 비교한다. 심화 트레이너는 옮기고 언어만 정리한다(D-3) —
                   학습 로직이 그대로인지 확인하는 기준선이다. 외부 보상 모델은 tests/advanced_runner.py 의 stub 으로 바꿔 끼운다.
+                  마지막에 저장한 가중치도 원본과 같아야 하고, 전체 가중치(LoRA 어댑터 제외)에는 토크나이저 사이드카가 있어야 한다.
   2) any_cwd      심화 트레이너 6개와 rollout_engine 이 trainer/advanced/ 에 있고, 저장소 루트에서 실행해도
                   같은 로그로 저장소의 out/ · checkpoints/ 에 저장하는가
   3) rl_split     DPO · RLAIF · agent RL Dataset 은 dataset/rl_dataset.py, 보상 모델 · 반복 패널티는
                   trainer/advanced/rl_utils.py 에만 있고, fixture 를 읽어 기대한 형태를 내는가
+  4) infra        코어 트레이너와 같은 인프라: --use_swanlab / --swanlab_project (이전 이름 --use_wandb / --wandb_project 도 동작),
+                  torch.cuda.amp 대신 trainer_utils.autocast_context, MPS 가 있으면 MPS 에서 float16 요청(→ bfloat16)으로 학습
 
 실행: .venv/bin/python tests/smoke_advanced.py
 """
@@ -52,6 +55,7 @@ CASES = {  # 이름: (트레이너 파일, 인자). 가중치는 out/full_sft_64
     'ppo': ('train_ppo.py', MODEL + ['--max_seq_len', '64', '--max_gen_len', '16', '--data_path', fixture('rlaif_tiny.jsonl')]),
     'agent': ('train_agent.py', MODEL + ['--max_seq_len', '256', '--max_gen_len', '16', '--num_generations', '2', '--data_path', fixture('agent_tiny.jsonl')]),
 }
+SAVED = {'lora': 'lora_smoke', 'dpo': 'dpo', 'distillation': 'full_dist', 'grpo': 'grpo', 'ppo': 'ppo_actor', 'agent': 'agent'}  # out/{이름}_64.pth
 
 
 def export_rev(dst, rev):
@@ -78,10 +82,10 @@ def trainer_path(root, name):
     return moved if os.path.exists(moved) else os.path.join(root, 'trainer', name)
 
 
-def run_trainer(root, case, cwd=None):
+def run_trainer(root, case, cwd=None, extra=()):
     name, args = CASES[case]
     # 옮기기 전 트레이너는 cwd 기준 상대 경로('../out', '../checkpoints')를 쓰므로 기본으로 trainer/ 에서 실행한다
-    proc = subprocess.run([sys.executable, RUNNER, root, trainer_path(root, name), *COMMON, *args],
+    proc = subprocess.run([sys.executable, RUNNER, root, trainer_path(root, name), *COMMON, *args, *extra],
                           cwd=cwd or os.path.join(root, 'trainer'), capture_output=True, text=True)
     assert proc.returncode == 0, f'{case} ({root}) 실패:\n{proc.stderr[-3000:]}'
     lines = [TIME_RE.sub('', line) for line in proc.stdout.splitlines() if line.startswith('Epoch:[')]
@@ -98,7 +102,12 @@ def loss_equal():
         for case in CASES:
             expected, actual = run_trainer(base, case), run_trainer(work, case)
             assert expected == actual, f'{case}: 로그가 원본과 다름\n원본: {expected}\n현재: {actual}'
-            print(f'[loss_equal] {case}: {len(actual)} step 일치 — {actual[-1][:110]}')
+            weight = f'{SAVED[case]}_{HIDDEN}'
+            base_w, work_w = (torch.load(os.path.join(r, 'out', f'{weight}.pth')) for r in (base, work))
+            assert base_w.keys() == work_w.keys() and all(torch.equal(base_w[k], work_w[k]) for k in base_w), f'{case}: 저장한 가중치가 원본과 다름'
+            sidecar = os.path.exists(os.path.join(work, 'out', f'{weight}.json'))
+            assert sidecar or case == 'lora', f'{case}: out/{weight}.pth 옆에 토크나이저 사이드카(.json)가 없음'
+            print(f'[loss_equal] {case}: {len(actual)} step 일치, out/{weight}.pth 동일{" + 사이드카" if sidecar else ""} — {actual[-1][:90]}')
 
 
 def any_cwd():
@@ -141,8 +150,28 @@ def rl_split():
           f"trainer/advanced/rl_utils.py ({LMForRewardModel.__name__} · rep_penalty), 코어 모듈에는 남지 않음")
 
 
+def infra():
+    for name, _ in CASES.values():
+        path = trainer_path(ROOT, name)
+        help_text = subprocess.run([sys.executable, path, '--help'], capture_output=True, text=True).stdout
+        missing = [f for f in ('--use_swanlab', '--use_wandb', '--swanlab_project', '--wandb_project') if f not in help_text]
+        assert not missing, f'{name}: --help 에 없는 플래그 {missing}'
+        with open(path, encoding='utf-8') as f:
+            source = f.read()
+        assert 'torch.cuda.amp' not in source and 'autocast_context(' in source, f'{name}: AMP 가 trainer_utils.autocast_context 를 거치지 않음'
+    if not torch.backends.mps.is_available():
+        print('[infra] 6개 트레이너: swanlab 플래그(+ 이전 이름) · autocast_context 확인, MPS 없음 → MPS 학습은 건너뜀')
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        work = export_worktree(os.path.join(tmp, 'work'))
+        put_weights([work])
+        lines = run_trainer(work, 'dpo', extra=['--device', 'mps', '--dtype', 'float16'])
+    print(f'[infra] 6개 트레이너: swanlab 플래그(+ 이전 이름) · autocast_context 확인, DPO 가 MPS(float16 → bfloat16)에서 {len(lines)} step 학습')
+
+
 if __name__ == '__main__':
     loss_equal()
     any_cwd()
     rl_split()
+    infra()
     print('OK')

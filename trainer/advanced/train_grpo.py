@@ -14,7 +14,6 @@ import torch
 import torch.nn.functional as F
 import torch.distributed as dist
 from transformers import AutoTokenizer
-from contextlib import nullcontext
 from torch import optim
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import DataLoader, DistributedSampler
@@ -22,7 +21,7 @@ from torch.optim.lr_scheduler import CosineAnnealingLR
 from transformers import AutoModel
 from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
 from dataset.rl_dataset import RLAIFDataset
-from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, resolve_dtype, ROOT_DIR
+from trainer.trainer_utils import Logger, is_main_process, lm_checkpoint, init_distributed_mode, setup_seed, SkipBatchSampler, init_model, resolve_dtype, ROOT_DIR, default_device, autocast_context, save_weights
 from trainer.advanced.rl_utils import LMForRewardModel, rep_penalty
 from trainer.advanced.rollout_engine import create_rollout_engine
 
@@ -174,16 +173,10 @@ def grpo_train_epoch(epoch, loader, iters, rollout_engine, ref_model, reward_mod
 
         if (step % args.save_interval == 0 or step == iters) and is_main_process():
             model.eval()
-            moe_suffix = '_moe' if lm_config.use_moe else ''
-            ckp = f'{args.save_dir}/{args.save_weight}_{lm_config.hidden_size}{moe_suffix}.pth'
-            raw_model = model.module if isinstance(model, DistributedDataParallel) else model
-            raw_model = getattr(raw_model, '_orig_mod', raw_model)
-            state_dict = raw_model.state_dict()
-            torch.save({k: v.half().cpu() for k, v in state_dict.items()}, ckp)
+            save_weights(model, lm_config, args.save_dir, args.save_weight)  # 추론용 fp16 가중치 + 토크나이저 사이드카(.json)
             lm_checkpoint(lm_config, weight=args.save_weight, model=model, optimizer=optimizer, 
                          epoch=epoch, step=step, wandb=wandb, scheduler=scheduler)
             model.train()
-            del state_dict
 
         if step % args.save_interval == 0 or step == iters: rollout_engine.update_policy(model)
 
@@ -198,7 +191,7 @@ if __name__ == "__main__":
     parser.add_argument("--epochs", type=int, default=1, help="학습 epoch 수")
     parser.add_argument("--batch_size", type=int, default=2, help="batch size")
     parser.add_argument("--learning_rate", type=float, default=3e-7, help="초기 learning rate")
-    parser.add_argument("--device", type=str, default="cuda:0" if torch.cuda.is_available() else "cpu", help="학습 device")
+    parser.add_argument("--device", type=str, default=default_device(), help="학습 device (기본값: cuda → mps → cpu 순서로 자동 선택)")
     parser.add_argument("--dtype", type=str, default="bfloat16", help="혼합 정밀도 dtype (bfloat16 / float16)")
     parser.add_argument("--num_workers", type=int, default=0 if os.name == 'nt' else 8, help="데이터 로딩 worker 수")
     parser.add_argument("--accumulation_steps", type=int, default=1, help="gradient accumulation step 수")
@@ -219,8 +212,8 @@ if __name__ == "__main__":
     parser.add_argument('--from_weight', default='full_sft', type=str, help="이어서 학습할 기반 가중치 이름")
     parser.add_argument("--reward_model_path", type=str, default=os.path.join(ROOT_DIR, "..", "internlm2-1_8b-reward"), help="Reward 모델 경로")
     parser.add_argument('--from_resume', default=0, type=int, choices=[0, 1], help="체크포인트를 자동으로 찾아 학습 재개 (0=아니오, 1=예)")
-    parser.add_argument("--use_wandb", action="store_true", help="실험 기록 사용 여부 (실제 백엔드는 swanlab)")
-    parser.add_argument("--wandb_project", type=str, default="MiniMind-GRPO", help="wandb(swanlab) 프로젝트 이름")
+    parser.add_argument("--use_swanlab", "--use_wandb", dest="use_swanlab", action="store_true", help="swanlab 실험 기록 사용 여부 (--use_wandb 는 이전 이름)")
+    parser.add_argument("--swanlab_project", "--wandb_project", dest="swanlab_project", type=str, default="MiniMind-GRPO", help="swanlab 프로젝트 이름 (--wandb_project 는 이전 이름)")
     parser.add_argument("--use_compile", default=0, type=int, choices=[0, 1], help="torch.compile 가속 사용 여부 (0=아니오, 1=예)")
     parser.add_argument("--debug_mode", action="store_true", help="학습 중 디버그용 샘플 출력 여부")
     parser.add_argument("--debug_interval", type=int, default=20, help="debug 모드에서 샘플을 출력하는 step 간격")
@@ -243,19 +236,17 @@ if __name__ == "__main__":
     ckp_data = lm_checkpoint(lm_config, weight=args.save_weight) if args.from_resume==1 else None
     
     # ========== 3. 혼합 정밀도(AMP) 설정 ==========
-    device_type = "cuda" if torch.device(args.device).type == "cuda" else "cpu"
     args.dtype = resolve_dtype(args.dtype, args.device)
-    dtype = torch.bfloat16 if args.dtype == "bfloat16" else torch.float16
-    autocast_ctx = nullcontext() if device_type == "cpu" else torch.cuda.amp.autocast(dtype=dtype)
+    autocast_ctx = autocast_context(args.device, args.dtype)  # cuda · mps: autocast, cpu: fp32 그대로
     
     # ========== 4. 실험 기록(wandb/swanlab) 설정 ==========
     wandb = None
-    if args.use_wandb and is_main_process():
+    if args.use_swanlab and is_main_process():
         import swanlab as wandb
         wandb_id = ckp_data.get('wandb_id') if ckp_data else None
         resume = 'must' if wandb_id else None
         wandb_run_name = f"MiniMind-GRPO-Epoch-{args.epochs}-BS-{args.batch_size}-LR-{args.learning_rate}"
-        wandb.init(project=args.wandb_project, name=wandb_run_name, id=wandb_id, resume=resume)
+        wandb.init(project=args.swanlab_project, name=wandb_run_name, id=wandb_id, resume=resume)
     
     # ========== 5. 모델 · 데이터 초기화 ==========
     base_weight = args.from_weight

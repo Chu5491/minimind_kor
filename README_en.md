@@ -201,7 +201,7 @@ Each decision is applied in its phase of the roadmap above; some are not applied
 | Tokenizer | vocab stays 6400; training data ko:en = 7:3. The original tokenizer is kept in `model/tokenizer_zh_original/` for comparison |
 | Training data | Pretraining: Korean and English Wikipedia + TinyStories. SFT: KoAlpaca-v1.1a + alpaca-cleaned. Rebuilt with simple Hugging Face `datasets` scripts |
 | Comment and log language | Korean, with ML terms and tensor shapes in English |
-| Advanced trainers | Moved, language cleaned up and imports fixed; logic unchanged |
+| Advanced trainers | Moved (`trainer/advanced/`), language cleaned up, imports, paths, AMP, MPS, tracking flags and weight sidecars brought in line with the core trainers; training logic unchanged (checked by `tests/smoke_advanced.py`) |
 | Upstream | Independent fork. The original Chinese README is in git history (tag `upstream-7ba28a9`) |
 
 ## 📖 Study order (summary)
@@ -220,7 +220,7 @@ A detailed roadmap goes into `docs/` in Phase 6. With the current file locations
 | 8 | SFT | `trainer/train_full_sft.py` (the diff against pretraining) |
 | 9 | Inference: KV cache, sampling | `MiniMindForCausalLM.generate`, `eval_llm.py` |
 | 10 | Infrastructure: AMP, DDP, checkpoints | `trainer/trainer_utils.py` |
-| Advanced | MoE → LoRA → distillation → DPO → PPO/GRPO/agent RL → conversion and serving | `MOEFeedForward`, `model_lora.py`, `trainer/train_*.py`, `scripts/` |
+| Advanced | MoE → LoRA → distillation → DPO → PPO/GRPO/agent RL → conversion and serving | `MOEFeedForward`, `model_lora.py`, `trainer/advanced/train_*.py`, `scripts/` |
 
 ## 🙏 Credits and license
 

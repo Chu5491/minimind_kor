@@ -201,7 +201,7 @@ Phase 1~3은 원본 토크나이저를 그대로 둔 채 진행해서, 원본과
 | 토크나이저 | vocab 6400 유지, 학습 데이터 ko:en = 7:3. 원본 토크나이저는 `model/tokenizer_zh_original/`에 보존해 비교 실험에 사용 |
 | 학습 데이터 | 사전학습: 한/영 위키백과 + TinyStories. SFT: KoAlpaca-v1.1a + alpaca-cleaned. HF `datasets` 기반의 단순한 스크립트로 재현 |
 | 주석·로그 언어 | 한국어. ML 용어와 텐서 shape는 영어 병기 |
-| 심화 트레이너 | 위치 이동, 언어 정리, import 수정만 하고 로직은 바꾸지 않음 |
+| 심화 트레이너 | 위치 이동(`trainer/advanced/`), 언어 정리, import·경로·AMP·MPS·실험 기록 플래그·가중치 사이드카를 코어와 맞춤. 학습 로직은 바꾸지 않음(`tests/smoke_advanced.py`로 확인) |
 | upstream | 독립 분기. 원본 중국어 README는 git 이력(`upstream-7ba28a9` 태그)에서 볼 수 있음 |
 
 ## 📖 스터디 순서 (요약)
@@ -220,7 +220,7 @@ Phase 1~3은 원본 토크나이저를 그대로 둔 채 진행해서, 원본과
 | 8 | SFT | `trainer/train_full_sft.py` (pretrain과의 차이) |
 | 9 | 추론: KV cache, 샘플링 | `MiniMindForCausalLM.generate`, `eval_llm.py` |
 | 10 | 인프라: AMP, DDP, 체크포인트 | `trainer/trainer_utils.py` |
-| 심화 | MoE → LoRA → 지식 증류 → DPO → PPO/GRPO/Agent RL → 모델 변환·서빙 | `MOEFeedForward`, `model_lora.py`, `trainer/train_*.py`, `scripts/` |
+| 심화 | MoE → LoRA → 지식 증류 → DPO → PPO/GRPO/Agent RL → 모델 변환·서빙 | `MOEFeedForward`, `model_lora.py`, `trainer/advanced/train_*.py`, `scripts/` |
 
 ## 🙏 출처와 라이선스
 
