@@ -5,6 +5,7 @@ smoke_docs.py — 문서가 코드와 어긋나지 않았는지 확인 (docs/*.m
   2) paths    docs/ 의 `백틱` 안에 적은 저장소 경로(파일 · 폴더, * 패턴 포함)가 모두 있는가
               (학습 · 실행 결과로 생기는 out/ · checkpoints/ · minimind-3/ · dataset/*.jsonl 과 {이름} 같은 틀은 제외)
   3) symbols  docs/ 의 `Class.method` · `function()` 표기가 저장소 코드에 정의되어 있는가
+  4) images   images/ 의 모든 파일을 문서(docs/ · README) 중 하나 이상이 참조하는가 (아무도 쓰지 않는 이미지는 지운다)
 
 실행: .venv/bin/python tests/smoke_docs.py
 """
@@ -84,8 +85,17 @@ def symbols():
     print(f'[symbols] docs/ 의 클래스 · 메서드 · 함수 표기 {count}개가 모두 코드에 정의되어 있음')
 
 
+def images():
+    text = ''.join(read(page) for page in PAGES)
+    names = sorted(os.listdir(os.path.join(ROOT, 'images')))
+    unused = [n for n in names if f'images/{n}' not in text]
+    assert not unused, f'어느 문서도 참조하지 않는 이미지: {unused}'
+    print(f'[images] images/ 의 {len(names)}개({", ".join(names)})를 모두 문서가 참조함')
+
+
 if __name__ == '__main__':
     links()
     paths()
     symbols()
+    images()
     print('OK')
