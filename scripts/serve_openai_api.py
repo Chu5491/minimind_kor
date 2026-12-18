@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from transformers import AutoTokenizer, AutoModelForCausalLM, TextStreamer
 from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
 from model.model_lora import apply_lora, load_lora
+from trainer.trainer_utils import ROOT_DIR, default_device, check_weight_sidecar
 
 warnings.filterwarnings('ignore')
 
@@ -29,7 +30,7 @@ def init_model(args):
     tokenizer = AutoTokenizer.from_pretrained(args.load_from)
     if os.path.basename(os.path.normpath(args.load_from)) == 'model':
         moe_suffix = '_moe' if args.use_moe else ''
-        ckp = os.path.join('..', args.save_dir, f'{args.weight}_{args.hidden_size}{moe_suffix}.pth')
+        ckp = os.path.join(args.save_dir, f'{args.weight}_{args.hidden_size}{moe_suffix}.pth')
         model = MiniMindForCausalLM(MiniMindConfig(
             hidden_size=args.hidden_size,
             num_hidden_layers=args.num_hidden_layers,
@@ -37,10 +38,11 @@ def init_model(args):
             use_moe=bool(args.use_moe),
             inference_rope_scaling=args.inference_rope_scaling
         ))
+        check_weight_sidecar(ckp, args.load_from)  # 다른 토크나이저로 학습한 가중치면 여기서 멈춘다
         model.load_state_dict(torch.load(ckp, map_location=device), strict=True)
         if args.lora_weight != 'None':
             apply_lora(model, rank=args.lora_rank)
-            load_lora(model, os.path.join('..', args.save_dir, f'{args.lora_weight}_{args.hidden_size}{moe_suffix}.pth'))
+            load_lora(model, os.path.join(args.save_dir, f'{args.lora_weight}_{args.hidden_size}{moe_suffix}.pth'))
     else:
         model = AutoModelForCausalLM.from_pretrained(args.load_from, trust_remote_code=True)
     print(f'MiniMind 모델 파라미터 수: {sum(p.numel() for p in model.parameters()) / 1e6:.2f} M(illion)')
@@ -260,8 +262,8 @@ def chat_completions(request: ChatRequest):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Server for MiniMind")
-    parser.add_argument('--load_from', default='../model', type=str, help="모델을 불러올 경로 (model 폴더=PyTorch 가중치, 그 밖의 경로=transformers 포맷)")
-    parser.add_argument('--save_dir', default='out', type=str, help="모델 가중치 폴더")
+    parser.add_argument('--load_from', default=os.path.join(ROOT_DIR, 'model'), type=str, help="모델을 불러올 경로 (model 폴더=PyTorch 가중치, 그 밖의 경로=transformers 포맷)")
+    parser.add_argument('--save_dir', default=os.path.join(ROOT_DIR, 'out'), type=str, help="모델 가중치 폴더")
     parser.add_argument('--weight', default='full_sft', type=str, help="가중치 이름 접두사 (pretrain, full_sft, dpo, reason, ppo_actor, grpo, spo)")
     parser.add_argument('--lora_weight', default='None', type=str, help="LoRA 가중치 이름 (None 이면 사용 안 함, 예: lora_identity, lora_medical)")
     parser.add_argument('--lora_rank', default=16, type=int, help="LoRA rank, 학습 때와 같아야 함 (기본값 16)")
@@ -270,7 +272,7 @@ if __name__ == "__main__":
     parser.add_argument('--max_seq_len', default=8192, type=int, help="최대 시퀀스 길이")
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="MoE 구조 사용 여부 (0=아니오, 1=예)")
     parser.add_argument('--inference_rope_scaling', default=False, action='store_true', help="RoPE 위치 인코딩 외삽(YaRN) 사용 (4배, 위치 인코딩 문제만 해결)")
-    parser.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu', type=str, help="실행 device")
+    parser.add_argument('--device', default=default_device(), type=str, help="실행 device (기본값: cuda → mps → cpu 순서로 자동 선택)")
     args = parser.parse_args()
     device = args.device
     model, tokenizer = init_model(args)

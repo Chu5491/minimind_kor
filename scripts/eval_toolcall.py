@@ -12,28 +12,28 @@ from datetime import datetime
 from transformers import AutoTokenizer, AutoModelForCausalLM, TextStreamer
 from openai import OpenAI
 from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
-from trainer.trainer_utils import setup_seed, get_model_params, safe_math_eval
+from trainer.trainer_utils import setup_seed, get_model_params, safe_math_eval, ROOT_DIR, default_device, check_weight_sidecar
 warnings.filterwarnings('ignore')
 
 TOOLS = [
     {"type": "function", "function": {"name": "calculate_math", "description": "수식의 결과를 계산한다. 사칙연산, 거듭제곱, 제곱근 등을 지원", "parameters": {"type": "object", "properties": {"expression": {"type": "string", "description": "수식. 예: 123+456, 2**10, sqrt(144)"}}, "required": ["expression"]}}},
-    {"type": "function", "function": {"name": "get_current_time", "description": "현재 날짜와 시간을 알려 준다. 시간대 지정 가능", "parameters": {"type": "object", "properties": {"timezone": {"type": "string", "description": "시간대 이름. 예: Asia/Shanghai, America/New_York", "default": "Asia/Shanghai"}}, "required": []}}},
+    {"type": "function", "function": {"name": "get_current_time", "description": "현재 날짜와 시간을 알려 준다. 시간대 지정 가능", "parameters": {"type": "object", "properties": {"timezone": {"type": "string", "description": "시간대 이름. 예: Asia/Seoul, America/New_York", "default": "Asia/Seoul"}}, "required": []}}},
     {"type": "function", "function": {"name": "random_number", "description": "지정한 범위 안의 난수를 만든다", "parameters": {"type": "object", "properties": {"min": {"type": "integer", "description": "최솟값", "default": 0}, "max": {"type": "integer", "description": "최댓값", "default": 100}}, "required": []}}},
     {"type": "function", "function": {"name": "text_length", "description": "텍스트의 글자 수와 단어 수를 센다", "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "셀 텍스트"}}, "required": ["text"]}}},
     {"type": "function", "function": {"name": "unit_converter", "description": "단위를 변환한다. 길이, 무게, 온도 등을 지원", "parameters": {"type": "object", "properties": {"value": {"type": "number", "description": "변환할 값"}, "from_unit": {"type": "string", "description": "원래 단위. 예: km, miles, kg, pounds, celsius, fahrenheit"}, "to_unit": {"type": "string", "description": "바꿀 단위"}}, "required": ["value", "from_unit", "to_unit"]}}},
-    {"type": "function", "function": {"name": "get_current_weather", "description": "지정한 도시의 현재 날씨(기온, 습도, 날씨 상태)를 알려 준다", "parameters": {"type": "object", "properties": {"location": {"type": "string", "description": "도시 이름. 예: 베이징, 상하이, New York"}, "unit": {"type": "string", "description": "온도 단위, celsius 또는 fahrenheit", "enum": ["celsius", "fahrenheit"], "default": "celsius"}}, "required": ["location"]}}},
-    {"type": "function", "function": {"name": "get_exchange_rate", "description": "두 통화 사이의 실시간 환율을 조회한다", "parameters": {"type": "object", "properties": {"from_currency": {"type": "string", "description": "원래 통화 코드. 예: USD, CNY, EUR"}, "to_currency": {"type": "string", "description": "바꿀 통화 코드. 예: USD, CNY, EUR"}}, "required": ["from_currency", "to_currency"]}}},
+    {"type": "function", "function": {"name": "get_current_weather", "description": "지정한 도시의 현재 날씨(기온, 습도, 날씨 상태)를 알려 준다", "parameters": {"type": "object", "properties": {"location": {"type": "string", "description": "도시 이름. 예: 서울, 부산, New York"}, "unit": {"type": "string", "description": "온도 단위, celsius 또는 fahrenheit", "enum": ["celsius", "fahrenheit"], "default": "celsius"}}, "required": ["location"]}}},
+    {"type": "function", "function": {"name": "get_exchange_rate", "description": "두 통화 사이의 실시간 환율을 조회한다", "parameters": {"type": "object", "properties": {"from_currency": {"type": "string", "description": "원래 통화 코드. 예: USD, KRW, EUR"}, "to_currency": {"type": "string", "description": "바꿀 통화 코드. 예: USD, KRW, EUR"}}, "required": ["from_currency", "to_currency"]}}},
     {"type": "function", "function": {"name": "translate_text", "description": "텍스트를 목표 언어로 번역한다", "parameters": {"type": "object", "properties": {"text": {"type": "string", "description": "번역할 텍스트"}, "target_language": {"type": "string", "description": "목표 언어. 예: english, chinese, japanese, french"}}, "required": ["text", "target_language"]}}},
 ]
 
 MOCK_RESULTS = {
     "calculate_math": lambda args: {"result": str(safe_math_eval(args.get("expression", "0")))},
-    "get_current_time": lambda args: {"datetime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "timezone": args.get("timezone", "Asia/Shanghai")},
+    "get_current_time": lambda args: {"datetime": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "timezone": args.get("timezone", "Asia/Seoul")},
     "random_number": lambda args: {"result": random.randint(int(args.get("min", 0)), int(args.get("max", 100)))},
     "text_length": lambda args: {"characters": len(args.get("text", "")), "words": len(args.get("text", "").split())},
     "unit_converter": lambda args: {"result": round(float(args.get("value", 0)) * 0.621371, 2), "from": f"{args.get('value', 0)} {args.get('from_unit', '')}", "to": args.get("to_unit", "")},
     "get_current_weather": lambda args: {"city": args.get("location"), "temperature": "22°C", "humidity": "65%", "condition": "맑음"},
-    "get_exchange_rate": lambda args: {"from": args.get("from_currency", ""), "to": args.get("to_currency", ""), "rate": 7.15},
+    "get_exchange_rate": lambda args: {"from": args.get("from_currency", ""), "to": args.get("to_currency", ""), "rate": 1380.0},
     "translate_text": lambda args: {"translated": "hello world"},
 }
 
@@ -47,8 +47,8 @@ TEST_CASES = [
     {"prompt": "지금 몇 시야?", "tools": ["get_current_time", "random_number"]},
     {"prompt": "100킬로미터를 마일로 바꿔 줘", "tools": ["unit_converter", "calculate_math"]},
     {"prompt": "1부터 1000 사이의 난수를 하나 만들고, 그 수의 제곱을 계산해 줘", "tools": ["random_number", "calculate_math", "text_length"]},
-    {"prompt": "오늘 베이징 날씨 어때?", "tools": ["get_current_weather", "get_current_time"]},
-    {"prompt": "달러 대비 위안화 환율을 알려 줘", "tools": ["get_exchange_rate", "get_current_time"]},
+    {"prompt": "오늘 서울 날씨 어때?", "tools": ["get_current_weather", "get_current_time"]},
+    {"prompt": "달러 대비 원화 환율을 알려 줘", "tools": ["get_exchange_rate", "get_current_time"]},
     {"prompt": "'안녕 세상'을 영어로 번역해 줘", "tools": ["translate_text", "text_length"]},
     {"prompt": "What is the weather in Tokyo? Also convert 30 celsius to fahrenheit.", "tools": ["get_current_weather", "unit_converter", "get_current_time"]},
 ]
@@ -60,6 +60,7 @@ def init_model(args):
         model = MiniMindForCausalLM(MiniMindConfig(hidden_size=args.hidden_size, num_hidden_layers=args.num_hidden_layers, use_moe=bool(args.use_moe)))
         moe_suffix = '_moe' if args.use_moe else ''
         ckp = os.path.join(args.save_dir, f'{args.weight}_{args.hidden_size}{moe_suffix}.pth')
+        check_weight_sidecar(ckp, args.load_from)  # 다른 토크나이저로 학습한 가중치면 여기서 멈춘다
         model.load_state_dict(torch.load(ckp, map_location=args.device), strict=True)
     else:
         model = AutoModelForCausalLM.from_pretrained(args.load_from, trust_remote_code=True)
@@ -205,8 +206,8 @@ def run_case(prompt, tools, args, model=None, tokenizer=None, client=None):
 def main():
     parser = argparse.ArgumentParser(description="MiniMind ToolCall 평가")
     parser.add_argument('--backend', default='local', choices=['local', 'api'], type=str, help="추론 백엔드 (local=로컬 모델, api=OpenAI 호환 API)")
-    parser.add_argument('--load_from', default='../model', type=str, help="모델을 불러올 경로 (model 폴더=PyTorch 가중치, 그 밖의 경로=transformers 포맷)")
-    parser.add_argument('--save_dir', default='../out', type=str, help="모델 가중치 폴더")
+    parser.add_argument('--load_from', default=os.path.join(ROOT_DIR, 'model'), type=str, help="모델을 불러올 경로 (model 폴더=PyTorch 가중치, 그 밖의 경로=transformers 포맷)")
+    parser.add_argument('--save_dir', default=os.path.join(ROOT_DIR, 'out'), type=str, help="모델 가중치 폴더")
     parser.add_argument('--weight', default='full_sft', type=str, help="가중치 이름 접두사 (pretrain, full_sft, rlhf, reason, ppo_actor, grpo, spo)")
     parser.add_argument('--hidden_size', default=768, type=int, help="hidden size (토큰 벡터 차원 D)")
     parser.add_argument('--num_hidden_layers', default=8, type=int, help="트랜스포머 블록(layer) 수")
@@ -215,7 +216,7 @@ def main():
     parser.add_argument('--temperature', default=0.9, type=float, help="생성 temperature: 무작위성 조절 (0-1, 클수록 무작위)")
     parser.add_argument('--top_p', default=0.9, type=float, help="nucleus sampling(top-p) 임계값 (0-1)")
     parser.add_argument('--show_speed', default=0, type=int, help="decode 속도(tokens/s) 표시")
-    parser.add_argument('--device', default='cuda' if torch.cuda.is_available() else 'cpu', type=str, help="실행 device")
+    parser.add_argument('--device', default=default_device(), type=str, help="실행 device (기본값: cuda → mps → cpu 순서로 자동 선택)")
     parser.add_argument('--api_base_url', default="http://localhost:11434/v1", type=str, help="OpenAI 호환 API 의 base_url")
     parser.add_argument('--api_key', default='sk-123', type=str, help="OpenAI 호환 API 의 api_key")
     parser.add_argument('--api_model', default='jingyaogong/minimind-3:latest', type=str, help="API 요청에 쓸 모델 이름")

@@ -10,6 +10,7 @@ import warnings
 from transformers import AutoTokenizer, AutoModelForCausalLM, Qwen3Config, Qwen3ForCausalLM, Qwen3MoeConfig, Qwen3MoeForCausalLM
 from model.model_minimind import MiniMindConfig, MiniMindForCausalLM
 from model.model_lora import apply_lora, merge_lora
+from trainer.trainer_utils import ROOT_DIR, check_weight_sidecar
 
 warnings.filterwarnings('ignore', category=UserWarning)
 
@@ -18,13 +19,14 @@ def convert_torch2transformers_minimind(torch_path, transformers_path, dtype=tor
     MiniMindForCausalLM.register_for_auto_class("AutoModelForCausalLM")
     lm_model = MiniMindForCausalLM(lm_config)
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    check_weight_sidecar(torch_path)  # 다른 토크나이저로 학습한 가중치면 여기서 멈춘다
     state_dict = torch.load(torch_path, map_location=device)
     lm_model.load_state_dict(state_dict, strict=False)
     lm_model = lm_model.to(dtype)  # 모델 가중치 정밀도(dtype) 변환
     model_params = sum(p.numel() for p in lm_model.parameters() if p.requires_grad)
     print(f'모델 파라미터 수: {model_params / 1e6} 백만 = {model_params / 1e9} B (Billion)')
     lm_model.save_pretrained(transformers_path, safe_serialization=False)
-    tokenizer = AutoTokenizer.from_pretrained('../model/')
+    tokenizer = AutoTokenizer.from_pretrained(os.path.join(ROOT_DIR, 'model'))
     tokenizer.save_pretrained(transformers_path)
     # ======= transformers 5.0 이상에서도 이전 버전 형식으로 저장하는 호환 처리 =======
     if int(transformers.__version__.split('.')[0]) >= 5:
@@ -39,6 +41,7 @@ def convert_torch2transformers_minimind(torch_path, transformers_path, dtype=tor
 # QwenForCausalLM/LlamaForCausalLM 구조로 변환해 생태계 도구와 호환되게 한다
 def convert_torch2transformers(torch_path, transformers_path, dtype=torch.float16):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+    check_weight_sidecar(torch_path)  # 다른 토크나이저로 학습한 가중치면 여기서 멈춘다
     state_dict = torch.load(torch_path, map_location=device)
     common_config = {
         "vocab_size": lm_config.vocab_size,
@@ -83,7 +86,7 @@ def convert_torch2transformers(torch_path, transformers_path, dtype=torch.float1
     qwen_model.save_pretrained(transformers_path)
     model_params = sum(p.numel() for p in qwen_model.parameters() if p.requires_grad)
     print(f'모델 파라미터 수: {model_params / 1e6} 백만 = {model_params / 1e9} B (Billion)')
-    tokenizer = AutoTokenizer.from_pretrained('../model/')
+    tokenizer = AutoTokenizer.from_pretrained(os.path.join(ROOT_DIR, 'model'))
     tokenizer.save_pretrained(transformers_path)
 
     # ======= transformers 5.0 이상에서도 이전 버전 형식으로 저장하는 호환 처리 =======
@@ -105,6 +108,7 @@ def convert_transformers2torch(transformers_path, torch_path):
 def convert_merge_base_lora(base_torch_path, lora_path, merged_torch_path, lora_rank=16):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     lm_model = MiniMindForCausalLM(lm_config).to(device)
+    check_weight_sidecar(base_torch_path)  # 다른 토크나이저로 학습한 가중치면 여기서 멈춘다
     state_dict = torch.load(base_torch_path, map_location=device)
     lm_model.load_state_dict(state_dict, strict=False)
     apply_lora(lm_model, rank=lora_rank)
@@ -129,16 +133,16 @@ if __name__ == '__main__':
     lm_config = MiniMindConfig(hidden_size=768, num_hidden_layers=8, max_seq_len=8192, use_moe=False)
 
     # convert torch to transformers
-    torch_path = f"../out/full_sft_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
-    transformers_path = '../minimind-3'
+    torch_path = os.path.join(ROOT_DIR, 'out', f"full_sft_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth")
+    transformers_path = os.path.join(ROOT_DIR, 'minimind-3')
     convert_torch2transformers(torch_path, transformers_path)
 
     # # merge lora
-    # base_torch_path = f"../out/full_sft_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
-    # lora_path = f"../out/lora_identity_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
-    # merged_torch_path = f"../out/merge_identity_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth"
+    # base_torch_path = os.path.join(ROOT_DIR, 'out', f"full_sft_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth")
+    # lora_path = os.path.join(ROOT_DIR, 'out', f"lora_identity_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth")
+    # merged_torch_path = os.path.join(ROOT_DIR, 'out', f"merge_identity_{lm_config.hidden_size}{'_moe' if lm_config.use_moe else ''}.pth")
     # convert_merge_base_lora(base_torch_path, lora_path, merged_torch_path)
 
     # convert_transformers2torch(transformers_path, torch_path)
-    # convert_json_to_jinja('../model/tokenizer_config.json', '../model/chat_template.jinja')
-    # convert_jinja_to_json('../model/chat_template.jinja')
+    # convert_json_to_jinja(os.path.join(ROOT_DIR, 'model', 'tokenizer_config.json'), os.path.join(ROOT_DIR, 'model', 'chat_template.jinja'))
+    # convert_jinja_to_json(os.path.join(ROOT_DIR, 'model', 'chat_template.jinja'))

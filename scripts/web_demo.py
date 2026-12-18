@@ -11,7 +11,7 @@ import streamlit as st
 from transformers import AutoModelForCausalLM, AutoTokenizer, TextIteratorStreamer
 
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
-from trainer.trainer_utils import safe_math_eval
+from trainer.trainer_utils import safe_math_eval, default_device
 
 st.set_page_config(page_title="MiniMind", initial_sidebar_state="collapsed")
 
@@ -71,7 +71,7 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-device = "cuda" if torch.cuda.is_available() else "cpu"
+device = default_device()  # cuda → mps → cpu
 
 # 다국어 UI 문자열 (ko / en)
 LANG_TEXTS = {
@@ -110,7 +110,7 @@ def get_text(key):
 # 도구 정의
 TOOLS = [
     {"type": "function", "function": {"name": "calculate_math", "description": "수식 계산", "parameters": {"type": "object", "properties": {"expression": {"type": "string", "description": "수식"}}, "required": ["expression"]}}},
-    {"type": "function", "function": {"name": "get_current_time", "description": "현재 시간 조회", "parameters": {"type": "object", "properties": {"timezone": {"type": "string", "default": "Asia/Shanghai"}}, "required": []}}},
+    {"type": "function", "function": {"name": "get_current_time", "description": "현재 시간 조회", "parameters": {"type": "object", "properties": {"timezone": {"type": "string", "default": "Asia/Seoul"}}, "required": []}}},
     {"type": "function", "function": {"name": "random_number", "description": "난수 생성", "parameters": {"type": "object", "properties": {"min": {"type": "integer"}, "max": {"type": "integer"}}, "required": ["min", "max"]}}},
     {"type": "function", "function": {"name": "text_length", "description": "텍스트 길이 계산", "parameters": {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}}},
     {"type": "function", "function": {"name": "unit_converter", "description": "단위 변환", "parameters": {"type": "object", "properties": {"value": {"type": "number"}, "from_unit": {"type": "string"}, "to_unit": {"type": "string"}}, "required": ["value", "from_unit", "to_unit"]}}},
@@ -131,7 +131,7 @@ def execute_tool(tool_name, args):
         if tool_name == 'calculate_math':
             return {"result": safe_math_eval(args.get('expression', '0'))}
         elif tool_name == 'get_current_time':
-            tz = args.get('timezone', 'Asia/Shanghai')
+            tz = args.get('timezone', 'Asia/Seoul')
             return {"result": datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}
         elif tool_name == 'random_number':
             return {"result": random.randint(args.get('min', 0), args.get('max', 100))}
@@ -142,7 +142,7 @@ def execute_tool(tool_name, args):
         elif tool_name == 'get_current_weather':
             return {"result": f"{args.get('city', 'Unknown')}: 맑음, 7~10°C"}
         elif tool_name == 'get_exchange_rate':
-            return {"result": f"1 {args.get('from_currency', 'USD')} = 7.2 {args.get('to_currency', 'CNY')}"}
+            return {"result": f"1 {args.get('from_currency', 'USD')} = 1380 {args.get('to_currency', 'KRW')}"}
         elif tool_name == 'translate_text':
             return {"result": f"[번역 결과]: hello world"}
         return {"result": "Unknown tool"}
