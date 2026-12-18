@@ -80,7 +80,7 @@ minimind_kor/
 ├── scripts/                # 모델 변환(Qwen3/HF 포맷) · OpenAI 호환 서버 · 웹 데모
 ├── tests/                  # CPU fp32 스모크 테스트 + 초소형 fixtures
 ├── data_pipeline/          # 한/영 학습 데이터와 토크나이저: build_pretrain.py · build_sft.py · clean.py · train_tokenizer.py · manifest.json
-└── docs/                   # (Phase 6 예정) 스터디 로드맵 · shape 지도 · 체크포인트 호환 표
+└── docs/                   # 스터디 문서: study_roadmap.md · shape_map.md · checkpoint_compat.md
 ```
 
 ## 🚀 빠른 시작
@@ -101,7 +101,7 @@ uv pip install --python .venv/bin/python -r requirements/advanced.txt  # (선택
 ### 2. 스모크 테스트 (CPU, fp32)
 
 ```bash
-for t in model tokenizer train checkpoint pipeline data advanced scripts requirements; do .venv/bin/python tests/smoke_$t.py || break; done
+for t in model tokenizer train checkpoint pipeline data advanced scripts requirements docs; do .venv/bin/python tests/smoke_$t.py || break; done
 ```
 
 | 스크립트 | 확인하는 것 |
@@ -115,6 +115,7 @@ for t in model tokenizer train checkpoint pipeline data advanced scripts require
 | `tests/smoke_advanced.py` | 심화 트레이너 6개(LoRA, DPO, distillation, GRPO, PPO, agent RL)를 Phase 5 시작 시점(`81bb2fd`)과 현재 코드로 초소형 가중치·fixture에서 몇 step씩 돌려 step별 로그가 완전히 같은지. 외부 보상 모델은 `tests/advanced_runner.py`의 결정적 stub으로 바꿔 끼움 |
 | `tests/smoke_scripts.py` | (serving 패키지 필요) `scripts/`: 초소형 가중치를 Qwen3 형식으로 변환해 logits가 같은지, 도구 호출 평가와 OpenAI 호환 API 처리 함수가 끝까지 도는지, 사이드카가 다른 가중치는 거부하는지, 상대 경로·device 기본값 |
 | `tests/smoke_requirements.py` | (설치 없이) `requirements.txt`가 `requirements/core·advanced·serving.txt`를 모두 불러오는지, 코드의 외부 import가 모두 알맞은 파일에 있는지, 아무도 쓰지 않는 패키지가 없는지 |
+| `tests/smoke_docs.py` | `docs/`와 README의 상대 링크·이미지가 있는지, `docs/`에 적은 저장소 경로와 클래스·함수 이름이 실제 코드에 있는지 |
 
 ### 3. 초소형 학습과 추론 해 보기
 
@@ -211,7 +212,7 @@ Phase 1~3은 원본 토크나이저를 그대로 둔 채 진행해서, 원본과
 
 ## 📖 스터디 순서 (요약)
 
-자세한 로드맵은 Phase 6에서 `docs/`로 정리합니다. 지금 파일 위치 기준으로는 다음 순서를 권합니다.
+자세한 내용은 [docs/study_roadmap.md](docs/study_roadmap.md)(읽는 순서와 질문거리), [docs/shape_map.md](docs/shape_map.md)(텐서 shape 흐름), [docs/checkpoint_compat.md](docs/checkpoint_compat.md)(체크포인트 호환)에 있습니다. 요약하면 다음 순서를 권합니다.
 
 | Step | 주제 | 읽을 곳 |
 |---|---|---|

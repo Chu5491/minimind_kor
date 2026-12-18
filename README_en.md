@@ -80,7 +80,7 @@ minimind_kor/
 ├── scripts/                # model conversion (Qwen3/HF formats) · OpenAI-compatible server · web demo
 ├── tests/                  # CPU fp32 smoke tests + tiny fixtures
 ├── data_pipeline/          # Korean/English training data and tokenizer: build_pretrain.py · build_sft.py · clean.py · train_tokenizer.py · manifest.json
-└── docs/                   # (Phase 6) study roadmap · shape map · checkpoint compatibility table
+└── docs/                   # study material: study_roadmap.md · shape_map.md · checkpoint_compat.md (Korean)
 ```
 
 ## 🚀 Quick start
@@ -101,7 +101,7 @@ uv pip install --python .venv/bin/python -r requirements/advanced.txt  # (option
 ### 2. Smoke tests (CPU, fp32)
 
 ```bash
-for t in model tokenizer train checkpoint pipeline data advanced scripts requirements; do .venv/bin/python tests/smoke_$t.py || break; done
+for t in model tokenizer train checkpoint pipeline data advanced scripts requirements docs; do .venv/bin/python tests/smoke_$t.py || break; done
 ```
 
 | Script | What it checks |
@@ -115,6 +115,7 @@ for t in model tokenizer train checkpoint pipeline data advanced scripts require
 | `tests/smoke_advanced.py` | runs the 6 advanced trainers (LoRA, DPO, distillation, GRPO, PPO, agent RL) for a few steps on tiny weights and fixtures, with the code from the start of Phase 5 (`81bb2fd`) and with the current code, and checks that every step's log line is identical. The external reward model is replaced by the deterministic stub in `tests/advanced_runner.py` |
 | `tests/smoke_scripts.py` | (needs the serving packages) `scripts/`: converting tiny weights to the Qwen3 format keeps the logits, the tool-call eval and the OpenAI-compatible API handler run end to end, weights with a mismatched sidecar are refused, no relative paths, device defaults |
 | `tests/smoke_requirements.py` | (no install) `requirements.txt` pulls in `requirements/core·advanced·serving.txt`, every third-party import in the code is in the right file, and no listed package goes unused |
+| `tests/smoke_docs.py` | relative links and images in `docs/` and the READMEs exist, and the repository paths and class/function names written in `docs/` exist in the code |
 
 ### 3. Try a tiny training run and inference
 
@@ -211,7 +212,7 @@ Each decision is applied in its phase of the roadmap above; some are not applied
 
 ## 📖 Study order (summary)
 
-A detailed roadmap goes into `docs/` in Phase 6. With the current file locations, this order is recommended:
+The details are in [docs/study_roadmap.md](docs/study_roadmap.md) (reading order and questions), [docs/shape_map.md](docs/shape_map.md) (tensor shapes) and [docs/checkpoint_compat.md](docs/checkpoint_compat.md) (checkpoint compatibility), written in Korean. In short, this order is recommended:
 
 | Step | Topic | Where to read |
 |---|---|---|
