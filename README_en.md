@@ -180,6 +180,7 @@ The core trainers default to the corpora built above.
 
 - The default `max_seq_len` values were measured on the whole corpora with the new tokenizer. Pretraining averages 201 tokens and 98.8% of samples fit in 384. SFT averages 279 tokens and 98.6% fit in 768.
 - Every sample is padded to `max_seq_len`, so a larger value costs proportionally more compute per step.
+- On a 16 GB Mac (MPS), the SFT default (batch 16 × 768 tokens) exceeds unified memory and swaps, and one epoch is estimated at about 1,000 minutes. Splitting it with `--batch_size 8 --accumulation_steps 2` keeps the effective batch at 16, uses about 8.4 GiB of MPS memory and takes about 110 minutes per epoch (measured on an M2 Pro with 16 GB). Per-token compute is the same for pretraining and SFT (about 0.25 ms); memory is the only cause. The pretraining default (32 × 384) uses about 11.5 GiB.
 
 ## 🧭 Migration roadmap
 

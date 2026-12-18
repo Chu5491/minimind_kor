@@ -180,6 +180,7 @@ HF `datasets`로 출처를 revision까지 고정해 받고, 같은 seed면 같�
 
 - 기본 `max_seq_len`은 새 토크나이저로 말뭉치 전체를 재서 정했습니다. pretrain은 평균 201 token이고 384에서 98.8%가 잘리지 않습니다. SFT는 평균 279 token이고 768에서 98.6%가 잘리지 않습니다.
 - 모든 샘플을 `max_seq_len`까지 padding하므로, 이 값을 키우면 step당 연산도 그만큼 늘어납니다.
+- 메모리 16GB Mac(MPS)에서는 SFT 기본값(batch 16 × 768 token)이 통합 메모리를 넘어 스왑이 생기고, 1 epoch 예상 시간이 약 1,000분까지 늘어납니다. `--batch_size 8 --accumulation_steps 2`로 나누면 유효 batch는 16 그대로이고, MPS 메모리는 약 8.4GiB, 1 epoch는 약 110분입니다(M2 Pro 16GB에서 측정). 토큰당 계산 시간은 pretrain과 SFT가 같고(약 0.25ms), 느려지는 원인은 메모리뿐입니다. pretrain 기본값(32 × 384)도 약 11.5GiB를 씁니다.
 
 ## 🧭 마이그레이션 로드맵
 
