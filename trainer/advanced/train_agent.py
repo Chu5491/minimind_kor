@@ -31,29 +31,27 @@ warnings.filterwarnings('ignore')
 # ================================ 도구와 Reward = Start ================================
 
 # ======== 도구 정의 ========
-# 아래 도구 정의 · 모의 데이터 · 도구 오류 메시지는 agent RL 중 모델에 입력되는 데이터라서
-# 중국어를 Phase 5(심화 영역 정리)에서 한/영으로 바꾼다.
 TOOLS = [
-    {"type": "function", "function": {"name": "calculate_math", "description": "计算数学表达式", "parameters": {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]}}},
-    {"type": "function", "function": {"name": "unit_converter", "description": "单位换算", "parameters": {"type": "object", "properties": {"value": {"type": "number"}, "from_unit": {"type": "string"}, "to_unit": {"type": "string"}}, "required": ["value", "from_unit", "to_unit"]}}},
-    {"type": "function", "function": {"name": "get_current_weather", "description": "获取天气", "parameters": {"type": "object", "properties": {"location": {"type": "string"}}, "required": ["location"]}}},
-    {"type": "function", "function": {"name": "get_current_time", "description": "获取时间", "parameters": {"type": "object", "properties": {"timezone": {"type": "string", "default": "Asia/Shanghai"}}, "required": []}}},
-    {"type": "function", "function": {"name": "get_exchange_rate", "description": "查询汇率", "parameters": {"type": "object", "properties": {"from_currency": {"type": "string"}, "to_currency": {"type": "string"}}, "required": ["from_currency", "to_currency"]}}},
-    {"type": "function", "function": {"name": "translate_text", "description": "翻译文本", "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "target_language": {"type": "string"}}, "required": ["text", "target_language"]}}},
+    {"type": "function", "function": {"name": "calculate_math", "description": "수식을 계산한다", "parameters": {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]}}},
+    {"type": "function", "function": {"name": "unit_converter", "description": "단위를 바꾼다", "parameters": {"type": "object", "properties": {"value": {"type": "number"}, "from_unit": {"type": "string"}, "to_unit": {"type": "string"}}, "required": ["value", "from_unit", "to_unit"]}}},
+    {"type": "function", "function": {"name": "get_current_weather", "description": "날씨를 조회한다", "parameters": {"type": "object", "properties": {"location": {"type": "string"}}, "required": ["location"]}}},
+    {"type": "function", "function": {"name": "get_current_time", "description": "시간을 조회한다", "parameters": {"type": "object", "properties": {"timezone": {"type": "string", "default": "Asia/Shanghai"}}, "required": []}}},
+    {"type": "function", "function": {"name": "get_exchange_rate", "description": "환율을 조회한다", "parameters": {"type": "object", "properties": {"from_currency": {"type": "string"}, "to_currency": {"type": "string"}}, "required": ["from_currency", "to_currency"]}}},
+    {"type": "function", "function": {"name": "translate_text", "description": "문장을 번역한다", "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "target_language": {"type": "string"}}, "required": ["text", "target_language"]}}},
 ]
 
 # ======== 모의 데이터 ========
-WEATHER_DATA = {"北京": ("28°C", "晴"), "上海": ("15°C", "多云"), "广州": ("32°C", "闷热"), "深圳": ("30°C", "晴"), "杭州": ("22°C", "阴"), "成都": ("18°C", "小雨"), "武汉": ("25°C", "多云"), "南京": ("20°C", "晴"), "西安": ("16°C", "大风"), "重庆": ("26°C", "阴"), "Tokyo": ("12°C", "晴"), "New York": ("8°C", "多云"), "London": ("5°C", "小雨"), "Paris": ("10°C", "阴"), "Sydney": ("25°C", "晴朗")}
+WEATHER_DATA = {"서울": ("28°C", "맑음"), "부산": ("15°C", "구름 많음"), "인천": ("32°C", "무더움"), "대구": ("30°C", "맑음"), "대전": ("22°C", "흐림"), "광주": ("18°C", "약한 비"), "울산": ("25°C", "구름 많음"), "수원": ("20°C", "맑음"), "제주": ("16°C", "강풍"), "강릉": ("26°C", "흐림"), "Tokyo": ("12°C", "맑음"), "New York": ("8°C", "구름 많음"), "London": ("5°C", "약한 비"), "Paris": ("10°C", "흐림"), "Sydney": ("25°C", "화창함")}
 TIME_DATA = {"Asia/Shanghai": "2025-03-07 14:30:00", "America/New_York": "2025-03-07 01:30:00", "Europe/London": "2025-03-07 06:30:00", "Asia/Tokyo": "2025-03-07 15:30:00", "Europe/Paris": "2025-03-07 07:30:00", "Australia/Sydney": "2025-03-07 17:30:00"}
 EXCHANGE_DATA = {("USD", "CNY"): 7.21, ("EUR", "CNY"): 7.85, ("GBP", "CNY"): 9.12, ("JPY", "CNY"): 0.048, ("USD", "EUR"): 0.92, ("USD", "GBP"): 0.79, ("CNY", "JPY"): 20.83, ("AUD", "CNY"): 4.72}
-TRANSLATE_DATA = {("你好世界", "english"): "Hello World", ("Good morning", "chinese"): "早上好", ("今天天气真好", "english"): "The weather is nice today", ("I love programming", "chinese"): "我喜欢编程", ("机器学习很有趣", "english"): "Machine learning is interesting", ("Happy birthday", "chinese"): "生日快乐"}
+TRANSLATE_DATA = {("안녕 세상", "english"): "Hello World", ("Good morning", "korean"): "좋은 아침입니다", ("오늘 날씨가 정말 좋다", "english"): "The weather is nice today", ("I love programming", "korean"): "나는 프로그래밍을 좋아한다", ("머신러닝은 재미있다", "english"): "Machine learning is interesting", ("Happy birthday", "korean"): "생일 축하해"}
 UNIT_DATA = {"km_miles": 0.621371, "miles_km": 1.60934, "kg_pounds": 2.20462, "pounds_kg": 0.453592, "meters_feet": 3.28084, "feet_meters": 0.3048, "celsius_fahrenheit": 1.8, "fahrenheit_celsius": 0.5556}
 
 # ======== 모의 실행 ========
 MOCK_RESULTS = {
     "calculate_math": lambda args: {"result": str(safe_math_eval(args.get("expression", "0")))},
     "unit_converter": lambda args: {"result": round(float(args.get("value", 0)) * UNIT_DATA.get(f"{args.get('from_unit', '').lower()}_{args.get('to_unit', '').lower()}", 1), 4)},
-    "get_current_weather": lambda args: (lambda w: {"city": args.get("location"), "temperature": w[0], "humidity": "65%", "condition": w[1]})(WEATHER_DATA.get(args.get("location"), ("22°C", "晴"))),
+    "get_current_weather": lambda args: (lambda w: {"city": args.get("location"), "temperature": w[0], "humidity": "65%", "condition": w[1]})(WEATHER_DATA.get(args.get("location"), ("22°C", "맑음"))),
     "get_current_time": lambda args: {"datetime": TIME_DATA.get(args.get("timezone", "Asia/Shanghai"), "2025-03-07 14:30:00"), "timezone": args.get("timezone", "Asia/Shanghai")},
     "get_exchange_rate": lambda args: {"from": args.get("from_currency"), "to": args.get("to_currency"), "rate": EXCHANGE_DATA.get((args.get("from_currency"), args.get("to_currency")), 1.0)},
     "translate_text": lambda args: {"translated_text": TRANSLATE_DATA.get((args.get("text"), args.get("target_language")), args.get("text", ""))},
@@ -86,14 +84,13 @@ def parse_tool_calls(text):
 
 def execute_tool(name, args, valid_names=None):
     fn = MOCK_RESULTS.get(name)
-    # 오류 메시지도 모델에 돌려주는 입력이라 Phase 5 에서 바꾼다
-    if not fn: return {"error": f"未知工具: {name}"}
-    if valid_names is not None and name not in valid_names: return {"error": f"当前样本未提供工具: {name}"}
-    if not CHECK_ARGS[name](args): return {"error": f"工具参数无效: {name}"}
+    if not fn: return {"error": f"알 수 없는 도구: {name}"}
+    if valid_names is not None and name not in valid_names: return {"error": f"이 샘플에 없는 도구: {name}"}
+    if not CHECK_ARGS[name](args): return {"error": f"도구 인자가 올바르지 않음: {name}"}
     try:
         return fn(args)
     except Exception as e:
-        return {"error": f"工具执行失败: {str(e)[:80]}"}
+        return {"error": f"도구 실행 실패: {str(e)[:80]}"}
 
 # ======== 멀티턴 Rollout ========
 def rollout_single(rollout_engine, tokenizer, messages, tools, max_turns=3, max_new_tokens=256, open_thinking=False, device="cuda"):

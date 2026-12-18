@@ -12,6 +12,8 @@ smoke_advanced.py — 심화 트레이너 스모크 테스트 (CPU, fp32, 보상
                   trainer/advanced/rl_utils.py 에만 있고, fixture 를 읽어 기대한 형태를 내는가
   4) infra        코어 트레이너와 같은 인프라: --use_swanlab / --swanlab_project (이전 이름 --use_wandb / --wandb_project 도 동작),
                   torch.cuda.amp 대신 trainer_utils.autocast_context, MPS 가 있으면 MPS 에서 float16 요청(→ bfloat16)으로 학습
+  5) inputs_ko_en 학습 중 모델에 들어가는 마지막 중국어가 없어졌는가: trainer/advanced/ 에 한자가 없고, 보상 모델 문맥 문장은 영어,
+                  agent RL 도구의 오류 · 날씨 · 번역 모의 데이터는 한국어
 
 실행: .venv/bin/python tests/smoke_advanced.py
 """
@@ -169,9 +171,36 @@ def infra():
     print(f'[infra] 6개 트레이너: swanlab 플래그(+ 이전 이름) · autocast_context 확인, DPO 가 MPS(float16 → bfloat16)에서 {len(lines)} step 학습')
 
 
+def inputs_ko_en():
+    han = re.compile(f'[{chr(0x4E00)}-{chr(0x9FFF)}]')  # CJK 통합 한자
+    for name in sorted(os.listdir(os.path.join(ROOT, 'trainer', 'advanced'))):
+        if name.endswith('.py'):
+            with open(os.path.join(ROOT, 'trainer', 'advanced', name), encoding='utf-8') as f:
+                assert not han.search(f.read()), f'trainer/advanced/{name} 에 한자가 남음'
+    from trainer.advanced.rl_utils import LMForRewardModel
+    import trainer.advanced.train_agent as agent
+    seen = {}
+
+    class FakeRewardBackbone:  # 실제 보상 모델 대신, get_score 가 받은 입력만 기록한다
+        def get_score(self, tokenizer, messages):
+            seen['context'] = messages[0]['content']
+            return 9.0
+
+    reward = LMForRewardModel.__new__(LMForRewardModel)  # __init__ (모델 다운로드)을 건너뛴다
+    reward.model, reward.tokenizer = FakeRewardBackbone(), None
+    history = [{'role': 'user', 'content': '안녕?'}, {'role': 'assistant', 'content': '안녕하세요.'}, {'role': 'user', 'content': '이름이 뭐야?'}]
+    assert reward.get_score(history, '저는 minimind 입니다.') == 3.0, '점수가 [-3, 3] 으로 잘리지 않음'
+    assert 'Above is the conversation history. My new question is:' in seen['context'], seen['context']
+    assert agent.execute_tool('없는_도구', {}) == {'error': '알 수 없는 도구: 없는_도구'}
+    assert agent.execute_tool('get_current_weather', {'location': '서울'})['condition'] == '맑음'
+    assert agent.execute_tool('translate_text', {'text': '안녕 세상', 'target_language': 'english'}) == {'translated_text': 'Hello World'}
+    print('[inputs_ko_en] trainer/advanced/ 에 한자 없음, 보상 모델 문맥 문장은 영어, agent 도구 오류 · 날씨 · 번역 데이터는 한국어')
+
+
 if __name__ == '__main__':
     loss_equal()
     any_cwd()
     rl_split()
     infra()
+    inputs_ko_en()
     print('OK')

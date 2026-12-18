@@ -10,9 +10,9 @@ This is a fork of [jingyaogong/minimind](https://github.com/jingyaogong/minimind
 - **Restructure the code** so the training loop is not buried under infrastructure (DDP, AMP, logging, checkpoints).
 - Separate the beginner path from the advanced features, **without removing any original feature**.
 
-> 🚧 **Migration in progress. Phase 3 is done (see the [roadmap](#-migration-roadmap)).**
-> So far paths, AMP, MPS, weight-loading guards, the core trainer structure and the model code's comments and readability have changed; per-step training losses and model outputs are still identical to upstream `7ba28a9`, as the smoke tests check.
-> Comments, logs, help, error messages and eval/demo prompts in the code are now Korean. The tokenizer and the SFT system prompts are Korean/English too. Of the strings the model reads during training, the reward-model prompt and the agent-RL tool data are still Chinese; they change in Phase 5.
+> 🚧 **Migration in progress. Phase 5 is done (see the [roadmap](#-migration-roadmap)).**
+> Phases 1–3 changed paths, AMP, MPS, weight-loading guards, the core trainer structure and the model code's comments and readability. Phase 4 switched the tokenizer and the training data to Korean/English, and Phase 5 reorganized the advanced trainers under `trainer/advanced/`. For every structure-only step, the smoke tests check that per-step training losses and model outputs match the code before that step.
+> Comments, logs, help, error messages, eval/demo prompts and the strings the model reads during training are all Korean or English now. Only the guide sentence fed to the reward model is English on purpose, because the reward model (internlm2-1_8b-reward) was trained on Chinese and English.
 
 ---
 
@@ -186,8 +186,8 @@ The core trainers default to the corpora built above.
 | 2 | Core trainer refactor: no globals, ML logic separated from infra, `--use_swanlab` (the old `--use_wandb` still works), weight-loading guards (strict loading + tokenizer-hash sidecar) | ✅ done |
 | 3 | Readable model code: shape comments, one-liners split. **`state_dict` keys frozen** | ✅ done |
 | 4 | `data_pipeline/`: Korean/English data and tokenizer (vocab 6400, ko:en = 7:3), SFT system prompts, core trainer defaults | ✅ done |
-| 5 | Advanced area: `trainer/advanced/`, `rl_dataset.py`, language cleanup (logic unchanged) | ⏳ next |
-| 6 | Inference and demo strings, requirements split, `docs/` study material | planned |
+| 5 | Advanced area: `trainer/advanced/`, `rl_dataset.py` · `rl_utils.py`, paths · AMP · MPS · weight sidecars, language cleanup (logic unchanged) | ✅ done |
+| 6 | Inference and demo strings, requirements split, `docs/` study material | ⏳ next |
 
 Phases 1–3 kept the original tokenizer, so tests proved the results still matched upstream. The language switch came after that, in Phase 4. The tests now put the new tokenizer into the upstream copy too and compare the training code only.
 
