@@ -1,0 +1,10 @@
+# 코어: 모델 · 토크나이저 · pretrain / SFT · data_pipeline/ · eval_llm.py · tests/
+# CUDA 버전에 맞는 torch 가 필요하면 torch 를 먼저 따로 설치한 뒤 이 파일을 설치한다
+torch==2.6.0
+transformers==4.57.6
+tokenizers==0.22.2          # data_pipeline/train_tokenizer.py 가 직접 쓴다
+datasets==3.6.0
+numpy==1.26.4
+pyarrow>=15.0.0,<26         # 직접 import 하지 않음: datasets 가 쓴다. 26 이상은 numpy 2 를 요구해서 범위를 고정한다
+jinja2==3.1.6               # 직접 import 하지 않음: transformers 의 apply_chat_template 이 쓴다
+swanlab==0.9.8              # --use_swanlab 을 켤 때만 import 된다

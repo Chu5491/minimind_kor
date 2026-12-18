@@ -1,0 +1,4 @@
+# 심화: trainer/advanced/ (LoRA · DPO · distillation · PPO · GRPO · agent RL)
+# 보상 모델(internlm2-1_8b-reward)의 remote code 가 더 요구하는 패키지는 그 모델 저장소를 따른다 (원본 requirements 에는 einops 가 있었다)
+-r core.txt
+requests==2.34.2            # rollout_engine.py 의 SGLang HTTP 엔진

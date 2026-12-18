@@ -89,16 +89,19 @@ minimind_kor/
 
 ```bash
 uv venv --python 3.12 .venv
-uv pip install --python .venv/bin/python torch==2.6.0 transformers==4.57.6 datasets==3.6.0 numpy==1.26.4 "pyarrow>=15.0.0,<26"
+uv pip install --python .venv/bin/python -r requirements/core.txt      # 코어: 모델 · pretrain/SFT · 데이터 · 평가 · 스모크 테스트
+uv pip install --python .venv/bin/python -r requirements/serving.txt   # (선택) scripts/ 서버 · 데모, tests/smoke_scripts.py
+uv pip install --python .venv/bin/python -r requirements/advanced.txt  # (선택) trainer/advanced/
 ```
 
-- pyarrow 26 이상은 numpy 2 이상을 요구해서, 위처럼 범위를 고정해야 합니다.
-- requirements를 코어·심화·서빙으로 나누는 작업은 Phase 6에서 합니다.
+- `requirements.txt`는 세 파일을 모두 설치합니다. 각 파일에는 코드가 실제로 import하는 패키지와 간접적으로 필요한 패키지(이유를 주석으로 적음)만 있습니다.
+- pyarrow 26 이상은 numpy 2 이상을 요구해서 범위를 고정했습니다.
+- CUDA 버전에 맞는 torch가 필요하면 torch를 먼저 따로 설치하세요.
 
 ### 2. 스모크 테스트 (CPU, fp32)
 
 ```bash
-for t in model tokenizer train checkpoint pipeline data advanced scripts; do .venv/bin/python tests/smoke_$t.py || break; done
+for t in model tokenizer train checkpoint pipeline data advanced scripts requirements; do .venv/bin/python tests/smoke_$t.py || break; done
 ```
 
 | 스크립트 | 확인하는 것 |
@@ -111,6 +114,7 @@ for t in model tokenizer train checkpoint pipeline data advanced scripts; do .ve
 | `tests/smoke_data.py` | SFT 시스템 프롬프트에 한자가 없는지(한국어 5 · 영어 5), 코어 트레이너의 기본 데이터 경로가 `manifest.json`의 말뭉치를 가리키는지. 말뭉치가 있으면 sha256이 manifest와 같은지, 기본 `max_seq_len`에서 샘플의 97% 이상이 잘리지 않는지 |
 | `tests/smoke_advanced.py` | 심화 트레이너 6개(LoRA, DPO, distillation, GRPO, PPO, agent RL)를 Phase 5 시작 시점(`81bb2fd`)과 현재 코드로 초소형 가중치·fixture에서 몇 step씩 돌려 step별 로그가 완전히 같은지. 외부 보상 모델은 `tests/advanced_runner.py`의 결정적 stub으로 바꿔 끼움 |
 | `tests/smoke_scripts.py` | (serving 패키지 필요) `scripts/`: 초소형 가중치를 Qwen3 형식으로 변환해 logits가 같은지, 도구 호출 평가와 OpenAI 호환 API 처리 함수가 끝까지 도는지, 사이드카가 다른 가중치는 거부하는지, 상대 경로·device 기본값 |
+| `tests/smoke_requirements.py` | (설치 없이) `requirements.txt`가 `requirements/core·advanced·serving.txt`를 모두 불러오는지, 코드의 외부 import가 모두 알맞은 파일에 있는지, 아무도 쓰지 않는 패키지가 없는지 |
 
 ### 3. 초소형 학습과 추론 해 보기
 
