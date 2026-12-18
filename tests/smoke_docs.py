@@ -6,6 +6,8 @@ smoke_docs.py — 문서가 코드와 어긋나지 않았는지 확인 (docs/*.m
               (학습 · 실행 결과로 생기는 out/ · checkpoints/ · minimind-3/ · dataset/*.jsonl 과 {이름} 같은 틀은 제외)
   3) symbols  docs/ 의 `Class.method` · `function()` 표기가 저장소 코드에 정의되어 있는가
   4) images   images/ 의 모든 파일을 문서(docs/ · README) 중 하나 이상이 참조하는가 (아무도 쓰지 않는 이미지는 지운다)
+  5) yarn     --inference_rope_scaling 도움말(eval_llm.py · scripts/serve_openai_api.py)과 docs/shape_map.md 의 YaRN 배율 ·
+              학습 길이가 MiniMindConfig 의 실제 설정(rope_scaling)과 같은가 (원본 도움말은 "4배", 코드는 16 이었다)
 
 실행: .venv/bin/python tests/smoke_docs.py
 """
@@ -93,9 +95,25 @@ def images():
     print(f'[images] images/ 의 {len(names)}개({", ".join(names)})를 모두 문서가 참조함')
 
 
+def yarn():
+    import sys
+    sys.path.insert(0, ROOT)
+    from model.model_minimind import MiniMindConfig
+    scaling = MiniMindConfig(inference_rope_scaling=True).rope_scaling
+    factor, original = int(scaling['factor']), int(scaling['original_max_position_embeddings'])
+    expected = f'factor {factor}: 학습 길이 {original} → 최대 {original * factor}'
+    for rel in ('eval_llm.py', 'scripts/serve_openai_api.py'):
+        help_text = re.search(r"'--inference_rope_scaling'.*?help=\"([^\"]*)\"", read(os.path.join(ROOT, rel))).group(1)
+        assert expected in help_text, f'{rel}: --inference_rope_scaling 도움말 "{help_text}" 에 "{expected}" 가 없음'
+    shape_map = read(os.path.join(ROOT, 'docs', 'shape_map.md'))
+    assert f'1/{factor}' in shape_map and f'학습 길이({original})' in shape_map, 'docs/shape_map.md 의 YaRN 설명이 설정과 다름'
+    print(f'[yarn] 도움말 2곳과 docs/shape_map.md 가 설정(factor {factor}, 학습 길이 {original})과 같음')
+
+
 if __name__ == '__main__':
     links()
     paths()
     symbols()
     images()
+    yarn()
     print('OK')

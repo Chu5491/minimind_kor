@@ -271,7 +271,7 @@ if __name__ == "__main__":
     parser.add_argument('--num_hidden_layers', default=8, type=int, help="트랜스포머 블록(layer) 수")
     parser.add_argument('--max_seq_len', default=8192, type=int, help="최대 시퀀스 길이")
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="MoE 구조 사용 여부 (0=아니오, 1=예)")
-    parser.add_argument('--inference_rope_scaling', default=False, action='store_true', help="RoPE 위치 인코딩 외삽(YaRN) 사용 (4배, 위치 인코딩 문제만 해결)")
+    parser.add_argument('--inference_rope_scaling', default=False, action='store_true', help="RoPE 위치 인코딩 외삽(YaRN) 사용 (factor 16: 학습 길이 2048 → 최대 32768, 위치 인코딩 문제만 해결)")
     parser.add_argument('--device', default=default_device(), type=str, help="실행 device (기본값: cuda → mps → cpu 순서로 자동 선택)")
     args = parser.parse_args()
     device = args.device

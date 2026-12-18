@@ -42,7 +42,7 @@ def main():
     parser.add_argument('--hidden_size', default=768, type=int, help="hidden size (토큰 벡터 차원 D)")
     parser.add_argument('--num_hidden_layers', default=8, type=int, help="트랜스포머 블록(layer) 수")
     parser.add_argument('--use_moe', default=0, type=int, choices=[0, 1], help="MoE 구조 사용 여부 (0=아니오, 1=예)")
-    parser.add_argument('--inference_rope_scaling', default=False, action='store_true', help="RoPE 위치 인코딩 외삽(YaRN) 사용 (4배, 위치 인코딩 문제만 해결)")
+    parser.add_argument('--inference_rope_scaling', default=False, action='store_true', help="RoPE 위치 인코딩 외삽(YaRN) 사용 (factor 16: 학습 길이 2048 → 최대 32768, 위치 인코딩 문제만 해결)")
     parser.add_argument('--max_new_tokens', default=8192, type=int, help="최대 생성 토큰 수 (모델의 실제 긴 문맥 능력과는 별개)")
     parser.add_argument('--temperature', default=0.85, type=float, help="생성 temperature: 무작위성 조절 (0-1, 클수록 무작위)")
     parser.add_argument('--top_p', default=0.95, type=float, help="nucleus sampling(top-p) 임계값 (0-1)")
