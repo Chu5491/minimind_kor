@@ -6,6 +6,8 @@ smoke_data.py — 코어 학습 데이터 경로 스모크 테스트 (한/영 �
   2) defaults  코어 트레이너의 기본 --data_path 가 data_pipeline/manifest.json 에 기록된 말뭉치를 가리키는가
   3) corpus    (dataset/*.jsonl 이 있을 때만) 파일 sha256 이 manifest 와 같은가,
                기본 max_seq_len 에서 앞 SAMPLE_LINES 개 샘플의 MIN_FIT 이상이 잘리지 않는가 (PretrainDataset · SFTDataset 그대로 사용)
+  4) advanced  심화 트레이너 6개의 기본 --data_path 가 manifest 의 한/영 데이터를 가리키고, (데이터가 있으면) sha256 이 같고
+               기본 max_seq_len 에서 ADVANCED 의 비율 이상이 잘리지 않는가 (트레이너가 쓰는 Dataset 으로 잰다)
 
 실행: .venv/bin/python tests/smoke_data.py
 """
@@ -26,6 +28,11 @@ from smoke_train import load_trainer
 MANIFEST = os.path.join(ROOT, 'data_pipeline', 'manifest.json')
 SAMPLE_LINES = 2000  # 말뭉치는 이미 섞여 있으므로 앞부분이 곧 무작위 표본이다
 MIN_FIT = 0.97       # 전체 말뭉치 측정값: pretrain 384 → 98.8%, sft 768 → 98.6% (한 단계 작은 340 · 640 은 96% 대)
+ADVANCED = {  # 심화 트레이너: (manifest section, 최소 비율). 전체 데이터 측정값: dpo 1024 → 74.4%, lora 340 → 97.9%,
+              # distillation 768 → 98.6%, grpo · ppo 768 → 100%, agent 1024 → 100%
+    'train_dpo': ('dpo', 0.70), 'train_lora': ('lora', 0.95), 'train_distillation': ('sft', 0.97),
+    'train_grpo': ('rlaif', 0.99), 'train_ppo': ('rlaif', 0.99), 'train_agent': ('agent_rl', 0.99),
+}
 
 
 def has_han(text):
@@ -84,10 +91,68 @@ def check_corpus(manifest, seq_lens):
         print(f'[corpus] {section}: sha256 이 manifest 와 같음, 앞 {len(ds)}개 중 {fit:.1%} 가 max_seq_len {seq_lens[section]} 안에 들어감')
 
 
+def advanced_defaults(name):
+    # 심화 트레이너는 parse_args 함수가 없어 소스의 add_argument 기본값을 ast 로 읽는다
+    import ast
+    with open(os.path.join(ROOT, 'trainer', 'advanced', f'{name}.py'), encoding='utf-8') as f:
+        tree = ast.parse(f.read())
+    found = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and getattr(node.func, 'attr', '') == 'add_argument' and node.args and isinstance(node.args[0], ast.Constant):
+            default = next((k.value for k in node.keywords if k.arg == 'default'), None)
+            if node.args[0].value == '--max_seq_len':
+                found['max_seq_len'] = default.value
+            elif node.args[0].value == '--data_path':  # os.path.join(ROOT_DIR, "dataset", "<파일>")
+                found['data_path'] = '/'.join(arg.value for arg in default.args[1:])
+    return found
+
+
+def advanced_fit(name, path, tokenizer, max_len):
+    # 트레이너가 쓰는 Dataset 으로 만든 샘플 중 max_len 안에 다 들어가는 비율
+    from dataset.rl_dataset import DPODataset, RLAIFDataset, AgentRLDataset
+    pad = tokenizer.pad_token_id
+    if name == 'train_dpo':  # chosen · rejected 둘 다 끝이 padding 이면 잘리지 않은 것
+        ds = DPODataset(path, tokenizer, max_length=max_len)
+        return [ds[i]['y_chosen'][-1] == pad and ds[i]['y_rejected'][-1] == pad for i in range(len(ds))]
+    if name in ('train_lora', 'train_distillation'):
+        ds = SFTDataset(path, tokenizer, max_length=max_len)
+        return [ds[i][0][-1] == pad for i in range(len(ds))]
+    if name in ('train_grpo', 'train_ppo'):
+        ds = RLAIFDataset(path, tokenizer)
+        return [len(tokenizer(ds[i]['prompt']).input_ids) <= max_len for i in range(len(ds))]
+    ds = AgentRLDataset(path, tokenizer)
+    return [len(tokenizer.apply_chat_template(ds[i]['messages'], tools=ds[i]['tools'], tokenize=True, add_generation_prompt=True)) <= max_len
+            for i in range(len(ds))]
+
+
+def check_advanced(manifest):
+    from transformers import AutoTokenizer
+    tokenizer = AutoTokenizer.from_pretrained(os.path.join(ROOT, 'model'))
+    random.seed(0)
+    for name, (section, min_fit) in ADVANCED.items():
+        defaults = advanced_defaults(name)
+        assert defaults['data_path'] == manifest[section]['output'], f"{name}: 기본 data_path {defaults['data_path']} != {manifest[section]['output']}"
+        path = os.path.join(ROOT, manifest[section]['output'])
+        if not os.path.exists(path):
+            print(f"[advanced] {name}: {manifest[section]['output']} 없음 → 길이 검사 건너뜀")
+            continue
+        assert file_sha256(path) == manifest[section]['sha256'], f'{path} 가 manifest 에 기록된 파일과 다름'
+        with tempfile.TemporaryDirectory() as tmp:
+            head = os.path.join(tmp, 'head.jsonl')
+            with open(path, encoding='utf-8') as src, open(head, 'w', encoding='utf-8') as dst:
+                for _, line in zip(range(SAMPLE_LINES), src):
+                    dst.write(line)
+            fits = advanced_fit(name, head, tokenizer, defaults['max_seq_len'])
+        fit = sum(map(bool, fits)) / len(fits)
+        assert fit >= min_fit, f'{name}: max_seq_len {defaults["max_seq_len"]} 안에 들어가는 샘플이 {fit:.1%} (< {min_fit:.0%})'
+        print(f"[advanced] {name} → {manifest[section]['output']}: 앞 {len(fits)}개 중 {fit:.1%} 가 max_seq_len {defaults['max_seq_len']} 안에 들어감")
+
+
 if __name__ == '__main__':
     with open(MANIFEST, encoding='utf-8') as f:
         manifest = json.load(f)
     check_prompts()
     seq_lens = check_defaults(manifest)
     check_corpus(manifest, seq_lens)
+    check_advanced(manifest)
     print('OK')

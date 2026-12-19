@@ -54,7 +54,7 @@ for t in model tokenizer train checkpoint pipeline data; do .venv/bin/python tes
 ![RL 학습 구조](../images/rl-structure.jpg)
 
 - 보상은 외부 보상 모델(`trainer/advanced/rl_utils.py` 의 `LMForRewardModel`, 기본 internlm2-1_8b-reward)과 규칙 기반 점수(반복 패널티 `rep_penalty()`, agent RL 의 정답 확인)를 합친 값입니다.
-- 심화 트레이너의 기본 데이터 파일(dpo · rlaif · agent_rl · lora_medical)은 아직 한/영 버전이 없습니다. 형식은 `tests/fixtures/` 의 `dpo_tiny.jsonl`, `rlaif_tiny.jsonl`, `agent_tiny.jsonl` 을 보세요.
+- 심화 트레이너의 기본 데이터는 `data_pipeline/build_dpo.py`(DPO), `data_pipeline/build_lora.py`(LoRA 의료), `data_pipeline/build_rl.py`(PPO · GRPO 질문, agent RL 합성 질문)로 만듭니다(README 의 "한/영 학습 데이터 만들기"). 아주 작은 형식 예시는 `tests/fixtures/` 의 `dpo_tiny.jsonl`, `rlaif_tiny.jsonl`, `agent_tiny.jsonl` 에 있습니다.
 
 ## 3. 직접 해 볼 것
 
