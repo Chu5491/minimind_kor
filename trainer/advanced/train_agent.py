@@ -35,15 +35,16 @@ TOOLS = [
     {"type": "function", "function": {"name": "calculate_math", "description": "수식을 계산한다", "parameters": {"type": "object", "properties": {"expression": {"type": "string"}}, "required": ["expression"]}}},
     {"type": "function", "function": {"name": "unit_converter", "description": "단위를 바꾼다", "parameters": {"type": "object", "properties": {"value": {"type": "number"}, "from_unit": {"type": "string"}, "to_unit": {"type": "string"}}, "required": ["value", "from_unit", "to_unit"]}}},
     {"type": "function", "function": {"name": "get_current_weather", "description": "날씨를 조회한다", "parameters": {"type": "object", "properties": {"location": {"type": "string"}}, "required": ["location"]}}},
-    {"type": "function", "function": {"name": "get_current_time", "description": "시간을 조회한다", "parameters": {"type": "object", "properties": {"timezone": {"type": "string", "default": "Asia/Shanghai"}}, "required": []}}},
+    {"type": "function", "function": {"name": "get_current_time", "description": "시간을 조회한다", "parameters": {"type": "object", "properties": {"timezone": {"type": "string", "default": "Asia/Seoul"}}, "required": []}}},
     {"type": "function", "function": {"name": "get_exchange_rate", "description": "환율을 조회한다", "parameters": {"type": "object", "properties": {"from_currency": {"type": "string"}, "to_currency": {"type": "string"}}, "required": ["from_currency", "to_currency"]}}},
     {"type": "function", "function": {"name": "translate_text", "description": "문장을 번역한다", "parameters": {"type": "object", "properties": {"text": {"type": "string"}, "target_language": {"type": "string"}}, "required": ["text", "target_language"]}}},
 ]
 
 # ======== 모의 데이터 ========
 WEATHER_DATA = {"서울": ("28°C", "맑음"), "부산": ("15°C", "구름 많음"), "인천": ("32°C", "무더움"), "대구": ("30°C", "맑음"), "대전": ("22°C", "흐림"), "광주": ("18°C", "약한 비"), "울산": ("25°C", "구름 많음"), "수원": ("20°C", "맑음"), "제주": ("16°C", "강풍"), "강릉": ("26°C", "흐림"), "Tokyo": ("12°C", "맑음"), "New York": ("8°C", "구름 많음"), "London": ("5°C", "약한 비"), "Paris": ("10°C", "흐림"), "Sydney": ("25°C", "화창함")}
-TIME_DATA = {"Asia/Shanghai": "2025-03-07 14:30:00", "America/New_York": "2025-03-07 01:30:00", "Europe/London": "2025-03-07 06:30:00", "Asia/Tokyo": "2025-03-07 15:30:00", "Europe/Paris": "2025-03-07 07:30:00", "Australia/Sydney": "2025-03-07 17:30:00"}
-EXCHANGE_DATA = {("USD", "CNY"): 7.21, ("EUR", "CNY"): 7.85, ("GBP", "CNY"): 9.12, ("JPY", "CNY"): 0.048, ("USD", "EUR"): 0.92, ("USD", "GBP"): 0.79, ("CNY", "JPY"): 20.83, ("AUD", "CNY"): 4.72}
+TIME_DATA = {"Asia/Seoul": "2025-03-07 15:30:00", "America/New_York": "2025-03-07 01:30:00", "Europe/London": "2025-03-07 06:30:00", "Asia/Tokyo": "2025-03-07 15:30:00", "Europe/Paris": "2025-03-07 07:30:00", "Australia/Sydney": "2025-03-07 17:30:00"}
+# KRW 값: 원래의 CNY 값을 1 USD = 1380 KRW (scripts/web_demo.py) 비율로 환산
+EXCHANGE_DATA = {("USD", "KRW"): 1380.0, ("EUR", "KRW"): 1502.5, ("GBP", "KRW"): 1745.6, ("JPY", "KRW"): 9.19, ("USD", "EUR"): 0.92, ("USD", "GBP"): 0.79, ("KRW", "JPY"): 0.109, ("AUD", "KRW"): 903.4}
 TRANSLATE_DATA = {("안녕 세상", "english"): "Hello World", ("Good morning", "korean"): "좋은 아침입니다", ("오늘 날씨가 정말 좋다", "english"): "The weather is nice today", ("I love programming", "korean"): "나는 프로그래밍을 좋아한다", ("머신러닝은 재미있다", "english"): "Machine learning is interesting", ("Happy birthday", "korean"): "생일 축하해"}
 UNIT_DATA = {"km_miles": 0.621371, "miles_km": 1.60934, "kg_pounds": 2.20462, "pounds_kg": 0.453592, "meters_feet": 3.28084, "feet_meters": 0.3048, "celsius_fahrenheit": 1.8, "fahrenheit_celsius": 0.5556}
 
@@ -52,7 +53,7 @@ MOCK_RESULTS = {
     "calculate_math": lambda args: {"result": str(safe_math_eval(args.get("expression", "0")))},
     "unit_converter": lambda args: {"result": round(float(args.get("value", 0)) * UNIT_DATA.get(f"{args.get('from_unit', '').lower()}_{args.get('to_unit', '').lower()}", 1), 4)},
     "get_current_weather": lambda args: (lambda w: {"city": args.get("location"), "temperature": w[0], "humidity": "65%", "condition": w[1]})(WEATHER_DATA.get(args.get("location"), ("22°C", "맑음"))),
-    "get_current_time": lambda args: {"datetime": TIME_DATA.get(args.get("timezone", "Asia/Shanghai"), "2025-03-07 14:30:00"), "timezone": args.get("timezone", "Asia/Shanghai")},
+    "get_current_time": lambda args: {"datetime": TIME_DATA.get(args.get("timezone", "Asia/Seoul"), "2025-03-07 15:30:00"), "timezone": args.get("timezone", "Asia/Seoul")},
     "get_exchange_rate": lambda args: {"from": args.get("from_currency"), "to": args.get("to_currency"), "rate": EXCHANGE_DATA.get((args.get("from_currency"), args.get("to_currency")), 1.0)},
     "translate_text": lambda args: {"translated_text": TRANSLATE_DATA.get((args.get("text"), args.get("target_language")), args.get("text", ""))},
 }

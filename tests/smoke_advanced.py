@@ -194,7 +194,9 @@ def inputs_ko_en():
     assert agent.execute_tool('없는_도구', {}) == {'error': '알 수 없는 도구: 없는_도구'}
     assert agent.execute_tool('get_current_weather', {'location': '서울'})['condition'] == '맑음'
     assert agent.execute_tool('translate_text', {'text': '안녕 세상', 'target_language': 'english'}) == {'translated_text': 'Hello World'}
-    print('[inputs_ko_en] trainer/advanced/ 에 한자 없음, 보상 모델 문맥 문장은 영어, agent 도구 오류 · 날씨 · 번역 데이터는 한국어')
+    assert agent.execute_tool('get_current_time', {}) == {'datetime': '2025-03-07 15:30:00', 'timezone': 'Asia/Seoul'}
+    assert agent.execute_tool('get_exchange_rate', {'from_currency': 'USD', 'to_currency': 'KRW'})['rate'] == 1380.0
+    print('[inputs_ko_en] trainer/advanced/ 에 한자 없음, 보상 모델 문맥 문장은 영어, agent 도구 오류 · 날씨 · 번역 데이터는 한국어, 기본 시간대는 Asia/Seoul, 환율은 KRW')
 
 
 if __name__ == '__main__':
