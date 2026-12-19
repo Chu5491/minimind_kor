@@ -19,7 +19,7 @@ import torch.distributed as dist
 from contextlib import nullcontext
 from torch.nn.parallel import DistributedDataParallel
 from torch.utils.data import Sampler, DataLoader
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
+from transformers import AutoTokenizer
 from model.model_minimind import MiniMindForCausalLM
 
 # ======== 모델 파라미터 수 (parameters) ========
