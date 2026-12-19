@@ -77,7 +77,7 @@ minimind_kor/
 ├── eval_llm.py             # interactive inference
 ├── scripts/                # model conversion (Qwen3/HF formats) · OpenAI-compatible server · web demo
 ├── tests/                  # CPU fp32 smoke tests + tiny fixtures
-├── data_pipeline/          # Korean/English training data and tokenizer: build_pretrain.py · build_sft.py · clean.py · train_tokenizer.py · manifest.json
+├── data_pipeline/          # Korean/English training data and tokenizer: build_pretrain.py · build_sft.py · clean.py · train_tokenizer.py · manifest.json, and for the advanced trainers build_dpo.py · build_lora.py · build_rl.py
 └── docs/                   # study material: study_roadmap.md · shape_map.md · checkpoint_compat.md (Korean)
 ```
 
@@ -108,8 +108,8 @@ for t in model tokenizer train checkpoint pipeline data advanced scripts require
 | `tests/smoke_tokenizer.py` | special token ids (pad 0, bos 1, eos 2), vocab size, round-trip, chat template, chars per token by language |
 | `tests/smoke_train.py` | runs a tiny pretrain → SFT with the original and the current code and requires identical per-step losses; also checks that runs work from any directory, `--save_dir` is honoured, `eval_llm.py` works, and training runs on MPS |
 | `tests/smoke_checkpoint.py` | saving weights also writes a tokenizer-hash sidecar (`.json`); loading fails on mismatched keys or a different tokenizer; the original and the current code resume from each other's resume checkpoints with identical losses |
-| `tests/smoke_pipeline.py` | (offline) data cleaning (NFC, whitespace, Hangul ratio, paragraph-boundary chunking), duplicate and short-document removal, Alpaca → conversation conversion, and that `PretrainDataset` / `SFTDataset` read the produced lines as they are |
-| `tests/smoke_data.py` | no Chinese characters in the SFT system prompts (5 Korean, 5 English), and the core trainers' default data paths point at the corpora in `manifest.json`. When the corpora exist: their sha256 matches the manifest, and at least 97% of samples fit in the default `max_seq_len` |
+| `tests/smoke_pipeline.py` | (offline) data cleaning (NFC, whitespace, Hangul ratio, paragraph-boundary chunking), duplicate and short-document removal, Alpaca → conversation conversion. For the advanced data: DPO preference pairs (tied scores dropped), LoRA conversion, RLAIF prompt extraction, agent RL synthesis (all 6 tools, reproducible with a seed, answers the reward function can verify). And that `PretrainDataset` / `SFTDataset` / `DPODataset` / `RLAIFDataset` / `AgentRLDataset` read the produced lines as they are |
+| `tests/smoke_data.py` | no Chinese characters in the SFT system prompts (5 Korean, 5 English), and the default data paths of the core trainers and the 6 advanced trainers point at the data in `manifest.json`. When the data exists: its sha256 matches the manifest, and the share of samples that fit in the default `max_seq_len` meets the threshold (97% for the core, per trainer for the advanced ones) |
 | `tests/smoke_advanced.py` | runs the 6 advanced trainers (LoRA, DPO, distillation, GRPO, PPO, agent RL) for a few steps on tiny weights and fixtures, with the code from the start of Phase 5 (`81bb2fd`) and with the current code, and checks that every step's log line is identical. The external reward model is replaced by the deterministic stub in `tests/advanced_runner.py` |
 | `tests/smoke_scripts.py` | (needs the serving packages) `scripts/`: converting tiny weights to the Qwen3 format keeps the logits, the tool-call eval and the OpenAI-compatible API handler run end to end, weights with a mismatched sidecar are refused, no relative paths, device defaults |
 | `tests/smoke_requirements.py` | (no install) `requirements.txt` pulls in `requirements/core·advanced·serving.txt`, every third-party import in the code is in the right file, and no listed package goes unused |
