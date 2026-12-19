@@ -3,7 +3,7 @@ smoke_requirements.py — requirements 분리(D-10) 확인 (설치 없이 정적
 
   1) layout    requirements.txt 는 requirements/core · advanced · serving 을 -r 로 모두 불러오고,
                advanced · serving 은 core 를 불러오며, 모든 패키지가 버전(== 또는 범위)으로 고정되어 있는가
-  2) coverage  git 이 추적하는 .py 의 외부 import 가 모두 알맞은 파일에 있는가
+  2) coverage  저장소 .py (git 이 무시하는 파일 제외, 아직 커밋하지 않은 파일 포함)의 외부 import 가 모두 알맞은 파일에 있는가
                (scripts/ → serving, trainer/advanced/ → advanced, 그 밖 → core. core 에 있으면 어디서나 충분하다)
   3) unused    requirements 의 패키지는 모두 어딘가에서 import 되거나, 간접적으로 필요한 이유가 INDIRECT 에 있는가
 
@@ -58,7 +58,8 @@ def group_of(rel):
 
 def scan_imports():
     # {외부 모듈 이름: 그 모듈을 import 하는 파일들}. 표준 라이브러리와 저장소 안의 모듈은 뺀다
-    files = subprocess.run(['git', '-C', ROOT, 'ls-files', '*.py'], capture_output=True, text=True, check=True).stdout.split()
+    # 아직 커밋하지 않은 새 파일도 포함한다 (.gitignore 대상 제외): 작업 중에 만든 모듈을 외부 패키지로 오인하지 않도록
+    files = subprocess.run(['git', '-C', ROOT, 'ls-files', '-co', '--exclude-standard', '*.py'], capture_output=True, text=True, check=True).stdout.split()
     # 저장소 안의 모듈: 최상위 폴더(model, trainer, ...)와 .py 파일 이름 (테스트가 sys.path 로 data_pipeline/ 등을 불러오는 경우 포함)
     local = {rel.split('/')[0] for rel in files} | {os.path.splitext(os.path.basename(rel))[0] for rel in files}
     found = {}

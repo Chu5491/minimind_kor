@@ -72,5 +72,93 @@
         "kept": 9066
       }
     }
+  },
+  "dpo": {
+    "output": "dataset/dpo_ko_en.jsonl",
+    "lines": 87947,
+    "sha256": "809a79f4dc234f646897b564ce62b8323b581d07576bc1422f7e4cff65db893a",
+    "settings": {
+      "seed": 42,
+      "ko_share": 0.7
+    },
+    "sources": {
+      "ko": {
+        "path": "maywell/ko_Ultrafeedback_binarized",
+        "revision": "43104873ebd2fce703c797a037b97f0b351c2ed3",
+        "split": "train",
+        "license": "표기 없음 (데이터셋 카드에 라이선스가 없음, 2026-12-19 확인)",
+        "rows_in": 61966,
+        "ties_dropped": 0,
+        "kept": 61563
+      },
+      "en": {
+        "path": "HuggingFaceH4/ultrafeedback_binarized",
+        "revision": "3949bf5f8c17c394422ccfab0c31ea9c20bdeb85",
+        "split": "train_prefs",
+        "license": "MIT",
+        "rows_in": 61135,
+        "ties_dropped": 7387,
+        "kept": 26384
+      }
+    }
+  },
+  "lora": {
+    "output": "dataset/lora_medical_ko.jsonl",
+    "lines": 15359,
+    "sha256": "90f7b34a8c76b1fefa425a2375c79078fbc9a689bcdb08c8044e556d139703de",
+    "settings": {
+      "seed": 42
+    },
+    "sources": {
+      "ko": {
+        "path": "hcw0329/medical-korean-alpaca",
+        "revision": "2c921d2557df226976049a0fd13fcbd12701be50",
+        "license": "Apache-2.0 (데이터셋 카드 표기)",
+        "rows_in": 15360,
+        "kept": 15359
+      }
+    }
+  },
+  "rlaif": {
+    "output": "dataset/rlaif_ko_en.jsonl",
+    "lines": 30215,
+    "sha256": "88a1e6baee5e77f9f702df88ecf20a6d38f0bdaf5e35ba80bdfa239a50395f80",
+    "settings": {
+      "seed": 42
+    },
+    "sources": {
+      "sft": {
+        "path": "dataset/sft_ko_en.jsonl",
+        "sha256": "c4123d9c0aef80ce3555470c68e46889e6ebb7db6b56d066d6b03979279e574b"
+      }
+    }
+  },
+  "agent_rl": {
+    "output": "dataset/agent_rl_ko_en.jsonl",
+    "lines": 2000,
+    "sha256": "b380ae78ae7300a38d95b4fb365a920a63371857bb2a498f560c4244842be36c",
+    "settings": {
+      "seed": 42,
+      "samples": 2000,
+      "ko_share": 0.7
+    },
+    "counts": {
+      "tool": {
+        "calculate_math": 342,
+        "get_current_time": 314,
+        "get_current_weather": 314,
+        "get_exchange_rate": 323,
+        "translate_text": 335,
+        "unit_converter": 372
+      },
+      "lang": {
+        "en": 605,
+        "ko": 1395
+      },
+      "unique_questions": 777
+    },
+    "sources": {
+      "tools": "trainer/advanced/train_agent.py 의 TOOLS · MOCK_RESULTS 로 합성"
+    }
   }
 }

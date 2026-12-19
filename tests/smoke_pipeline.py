@@ -4,7 +4,10 @@ smoke_pipeline.py — data_pipeline 스모크 테스트 (네트워크 없이, �
   1) clean      normalize_text (NFC · 제어 문자 · 공백) · hangul_ratio · split_chunks (길이 제한, 내용 보존)
   2) pretrain   collect_chunks 가 짧은 문서 · 한글이 적은 문서 · 중복을 거르고 목표 글자 수에서 멈추는가
   3) sft        to_conversation / convert 가 Alpaca 형식을 대화로 바꾸고 빈 항목 · 중복을 거르는가
-  4) formats    만든 줄을 dataset/lm_dataset.py 의 PretrainDataset · SFTDataset 이 그대로 읽는가
+  4) dpo        build_dpo.convert 가 두 형식(대화 리스트 + 점수 / 답 문자열)을 선호 쌍으로 바꾸고, 점수가 같은 쌍 · 두 답이 같은 쌍 · 같은 질문을 거르는가
+  5) lora       build_lora.convert 가 진료과를 질문 앞에 붙이고 빈 항목 · 중복을 거르는가
+  6) rl         build_rl: SFT 질문 → RLAIF 프롬프트(중복 제거), agent 질문 합성이 seed 로 재현되고 정답(gt)을 보상 함수가 확인하는가
+  7) formats    만든 줄을 PretrainDataset · SFTDataset · DPODataset · RLAIFDataset · AgentRLDataset 이 그대로 읽는가
 
 실행: .venv/bin/python tests/smoke_pipeline.py
 """
@@ -61,7 +64,55 @@ def check_sft():
     print(f'[sft] Alpaca → 대화 변환, input 붙이기, 빈 항목 · 중복 제거 확인 ({len(converted)}개)')
 
 
-def check_formats():
+def check_dpo():
+    import build_dpo
+    turn = lambda q, a: [{'role': 'user', 'content': q}, {'role': 'assistant', 'content': a}]
+    rows = [{'prompt': 'Why is the sky blue?', 'chosen': turn('Why is the sky blue?', 'Rayleigh scattering.'),
+             'rejected': turn('Why is the sky blue?', 'Because of the sea.'), 'score_chosen': 8.0, 'score_rejected': 3.0},
+            {'prompt': 'Tie?', 'chosen': turn('Tie?', 'a'), 'rejected': turn('Tie?', 'b'), 'score_chosen': 5.0, 'score_rejected': 5.0},
+            {'prompt': '하늘은 왜 파래?', 'chosen': '빛이 산란되기 때문입니다.', 'rejected': '바다 때문입니다.'},
+            {'prompt': '하늘은 왜 파래?', 'chosen': '다른 답', 'rejected': '또 다른 답'},
+            {'prompt': '같은 답', 'chosen': '같다', 'rejected': '같다'}]
+    pairs, ties = build_dpo.convert(rows, set())
+    assert ties == 1 and len(pairs) == 2, f'점수 같음 · 같은 질문 · 같은 답이 걸러지지 않음: {len(pairs)}쌍, ties {ties}'
+    assert pairs[0]['chosen'] == turn('Why is the sky blue?', 'Rayleigh scattering.') and pairs[1]['rejected'] == turn('하늘은 왜 파래?', '바다 때문입니다.')
+    print(f'[dpo] 대화 리스트 · 문자열 두 형식 → 선호 쌍 {len(pairs)}개, 점수 같은 쌍 {ties}개 · 같은 질문 · 같은 답 제거')
+    return pairs
+
+
+def check_lora():
+    import build_lora
+    rows = [{'instruction': '기침이 3개월째인 환자에게 먼저 할 검사는? 1) 흉부 X선 2) 혈액검사', 'input': '내과', 'output': '1) 흉부 X선'},
+            {'instruction': '기침이 3개월째인 환자에게 먼저 할 검사는? 1) 흉부 X선 2) 혈액검사', 'input': '내과', 'output': '1) 흉부 X선'},
+            {'instruction': '보기 없는 문제', 'input': '', 'output': ''}]
+    conversations = build_lora.convert(rows)
+    assert len(conversations) == 1 and conversations[0]['conversations'][0]['content'].startswith('[내과] 기침이'), conversations
+    print('[lora] 진료과를 질문 앞에 붙임 ([내과] …), 빈 항목 · 중복 제거 확인 (1개)')
+    return conversations
+
+
+def check_rl():
+    import build_rl
+    from trainer.advanced.train_agent import validate_gt_in_text
+    sft = [{'conversations': [{'role': 'user', 'content': q}, {'role': 'assistant', 'content': '답'}]} for q in ('질문 하나', '질문 하나', 'Question two')]
+    with tempfile.TemporaryDirectory() as tmp:
+        path = os.path.join(tmp, 'sft.jsonl')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.writelines(json.dumps(c, ensure_ascii=False) + '\n' for c in sft)
+        prompts = build_rl.rlaif_prompts(path)
+    assert [p['conversations'] for p in prompts] == [[{'role': 'user', 'content': q}, {'role': 'assistant', 'content': ''}] for q in ('질문 하나', 'Question two')]
+    samples = build_rl.agent_samples(120, seed=0)
+    assert samples == build_rl.agent_samples(120, seed=0), '같은 seed 인데 합성 결과가 다름'
+    assert {s['tool'] for s in samples} == set(build_rl.TOOL_BY_NAME), '합성되지 않은 도구가 있음'
+    for s in samples:
+        tools = [t['function']['name'] for t in json.loads(s['conversations'][0]['tools'])]
+        assert s['tool'] in tools and len(tools) == 3, f'system 도구 목록에 정답 도구가 없음: {tools}'
+        assert validate_gt_in_text(s['gt'][0], s['gt']) == set(s['gt']) and 'celsius' not in s['conversations'][1]['content']
+    print(f"[rl] SFT 질문 → RLAIF {len(prompts)}개(중복 제거), agent 질문 {len(samples)}개: 도구 6종 · seed 재현 · 정답을 보상 함수가 확인")
+    return prompts, samples
+
+
+def check_formats(dpo_pairs, rlaif_prompts, agent_samples):
     from transformers import AutoTokenizer
     from dataset.lm_dataset import PretrainDataset, SFTDataset
     tokenizer = AutoTokenizer.from_pretrained(os.path.join(ROOT, 'model'))
@@ -77,12 +128,28 @@ def check_formats():
         assert input_ids.shape == labels.shape == (64,)
         sft_ids, sft_labels = SFTDataset(sft_path, tokenizer, max_length=128)[0]
         assert (sft_labels != -100).sum() > 0, 'SFT label 에 assistant 구간이 없음'
-    print(f'[formats] PretrainDataset → [64], SFTDataset → assistant 구간 label {(sft_labels != -100).sum().item()} 토큰')
+        from dataset.rl_dataset import DPODataset, RLAIFDataset, AgentRLDataset
+        paths = {}
+        for name, rows in (('dpo', dpo_pairs[:1]), ('rlaif', rlaif_prompts[:1]), ('agent', [{k: agent_samples[0][k] for k in ('conversations', 'gt')}])):
+            paths[name] = os.path.join(tmp, f'{name}.jsonl')
+            with open(paths[name], 'w', encoding='utf-8') as f:
+                f.writelines(json.dumps(r, ensure_ascii=False) + '\n' for r in rows)
+        dpo = DPODataset(paths['dpo'], tokenizer, max_length=64)[0]
+        assert dpo['x_chosen'].shape == (63,) and dpo['mask_chosen'].sum() > 0 and dpo['mask_rejected'].sum() > 0, 'DPO 샘플에 assistant 구간이 없음'
+        prompt = RLAIFDataset(paths['rlaif'], tokenizer)[0]['prompt']
+        assert prompt.rstrip().endswith('assistant') or '<|im_start|>assistant\n' in prompt, 'RLAIF prompt 가 assistant 차례로 끝나지 않음'
+        agent = AgentRLDataset(paths['agent'], tokenizer)[0]
+        assert agent['messages'][-1]['role'] == 'user' and agent['tools'] and agent['gt'] == agent_samples[0]['gt']
+    print(f'[formats] PretrainDataset → [64], SFTDataset → assistant 구간 label {(sft_labels != -100).sum().item()} 토큰, '
+          f'DPODataset · RLAIFDataset · AgentRLDataset 도 그대로 읽음')
 
 
 if __name__ == '__main__':
     check_clean()
     check_pretrain()
     check_sft()
-    check_formats()
+    dpo_pairs = check_dpo()
+    check_lora()
+    rlaif_prompts, agent_samples = check_rl()
+    check_formats(dpo_pairs, rlaif_prompts, agent_samples)
     print('OK')

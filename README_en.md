@@ -139,6 +139,10 @@ The scripts use plain Hugging Face `datasets` with every source pinned to a revi
 ```bash
 .venv/bin/python data_pipeline/build_pretrain.py   # → dataset/pretrain_ko_en.jsonl (~100M cleaned characters, ko:en = 7:3)
 .venv/bin/python data_pipeline/build_sft.py        # → dataset/sft_ko_en.jsonl (Korean/English instruction conversations, 7:3 by sample count)
+# (optional, for the advanced trainers)
+.venv/bin/python data_pipeline/build_dpo.py        # → dataset/dpo_ko_en.jsonl (DPO preference pairs, ko:en = 7:3)
+.venv/bin/python data_pipeline/build_lora.py       # → dataset/lora_medical_ko.jsonl (LoRA example: Korean medical multiple choice)
+.venv/bin/python data_pipeline/build_rl.py         # → dataset/rlaif_ko_en.jsonl (PPO/GRPO prompts), dataset/agent_rl_ko_en.jsonl (synthesized agent RL questions)
 ```
 
 | Use | Source | Share | License |
@@ -148,6 +152,11 @@ The scripts use plain Hugging Face `datasets` with every source pinned to a revi
 | Pretraining | `roneneldan/TinyStories` (streamed) | 15% | CDLA-Sharing-1.0 |
 | SFT | `beomi/KoAlpaca-v1.1a` (all of it) | 70% | **not stated** (no license on the dataset card or README) |
 | SFT | `yahma/alpaca-cleaned` | 30% | CC BY 4.0 |
+| DPO | `maywell/ko_Ultrafeedback_binarized` (Korean translation of UltraFeedback, all of it) | 70% | **not stated** (no license on the dataset card) |
+| DPO | `HuggingFaceH4/ultrafeedback_binarized` (tied scores dropped) | 30% | MIT |
+| LoRA | `hcw0329/medical-korean-alpaca` (medical licensing exam style multiple choice) | all | Apache-2.0 (as stated on the dataset card) |
+| PPO/GRPO | user questions from `dataset/sft_ko_en.jsonl` | - | follows the SFT sources |
+| agent RL | synthesized from the 6 tools and mock data in `trainer/advanced/train_agent.py` (`build_rl.py`) | - | - |
 
 Cleaning: NFC normalization (recombines decomposed Hangul) → control-character and whitespace cleanup → drop short documents and Korean documents with a low Hangul ratio → split at paragraph boundaries into chunks of at most 512 characters → exact-duplicate removal.
 

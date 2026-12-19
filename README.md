@@ -139,6 +139,10 @@ HF `datasets`로 출처를 revision까지 고정해 받고, 같은 seed면 같�
 ```bash
 .venv/bin/python data_pipeline/build_pretrain.py   # → dataset/pretrain_ko_en.jsonl (정제 후 약 1억 글자, ko:en = 7:3)
 .venv/bin/python data_pipeline/build_sft.py        # → dataset/sft_ko_en.jsonl (한/영 지시-응답 대화, 샘플 수 기준 7:3)
+# (심화 트레이너용, 선택)
+.venv/bin/python data_pipeline/build_dpo.py        # → dataset/dpo_ko_en.jsonl (DPO 선호 쌍, ko:en = 7:3)
+.venv/bin/python data_pipeline/build_lora.py       # → dataset/lora_medical_ko.jsonl (LoRA 예제: 한국어 의료 객관식)
+.venv/bin/python data_pipeline/build_rl.py         # → dataset/rlaif_ko_en.jsonl (PPO·GRPO 질문), dataset/agent_rl_ko_en.jsonl (agent RL 합성 질문)
 ```
 
 | 용도 | 출처 | 비율 | 라이선스 |
@@ -148,6 +152,11 @@ HF `datasets`로 출처를 revision까지 고정해 받고, 같은 seed면 같�
 | 사전학습 | `roneneldan/TinyStories` (스트리밍) | 15% | CDLA-Sharing-1.0 |
 | SFT | `beomi/KoAlpaca-v1.1a` (전부) | 70% | **표기 없음** (데이터셋 카드·README에 라이선스가 없음) |
 | SFT | `yahma/alpaca-cleaned` | 30% | CC BY 4.0 |
+| DPO | `maywell/ko_Ultrafeedback_binarized` (UltraFeedback 한국어 번역, 전부) | 70% | **표기 없음** (데이터셋 카드에 라이선스가 없음) |
+| DPO | `HuggingFaceH4/ultrafeedback_binarized` (점수가 같은 쌍 제외) | 30% | MIT |
+| LoRA | `hcw0329/medical-korean-alpaca` (의사 국가시험 형식 객관식) | 전부 | Apache-2.0 (데이터셋 카드 표기) |
+| PPO·GRPO | `dataset/sft_ko_en.jsonl`의 사용자 질문 | - | SFT 출처를 따름 |
+| agent RL | `trainer/advanced/train_agent.py`의 도구 6개·모의 데이터로 합성 (`build_rl.py`) | - | - |
 
 정제 단계: NFC 정규화(자모로 분리된 한글 합치기) → 제어 문자·공백 정리 → 짧은 문서와 한글 비율이 낮은 한국어 문서 제거 → 문단 경계에서 512자 이하로 자르기 → 완전 중복 제거.
 
